@@ -1489,5 +1489,7 @@
   "appLockReasonOpen": "Mediarr entsperren",
   "appLockReasonOn": "App-Sperre einschalten",
   "appLockReasonOff": "App-Sperre ausschalten",
-  "appLockCancel": "Abbrechen"
+  "appLockCancel": "Abbrechen",
+  "uploadScreenRecents": "Neueste",
+  "uploadScreenChooseFolder": "Ordner wählen"
 }

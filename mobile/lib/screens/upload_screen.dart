@@ -10,6 +10,15 @@ import '../services/uploads.dart';
 import '../theme.dart';
 import 'backup_card.dart';
 
+/// Newest first, the way the phone's own Recents shows them.
+FilterOptionGroup newestFirst() => FilterOptionGroup(
+  orders: [const OrderOption(type: OrderOptionType.createDate, asc: false)],
+);
+
+/// What a folder of the phone is called here: the one with every photo is Recents.
+String folderLabel(AssetPathEntity album) =>
+    album.isAll ? l.uploadScreenRecents : album.name;
+
 /// Picks directly from the photo library, which gives the untouched originals.
 class UploadScreen extends ConsumerStatefulWidget {
   const UploadScreen({super.key, this.albumId});
@@ -26,6 +35,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
 
   PermissionState? _permission;
   AssetPathEntity? _album;
+  List<AssetPathEntity> _albums = const [];
   final _assets = <AssetEntity>[];
   final _selected = <String, AssetEntity>{};
   bool _loading = false;
@@ -41,16 +51,69 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     if (!permission.hasAccess) return;
     final albums = await PhotoManager.getAssetPathList(
       type: RequestType.common,
-      onlyAll: true,
+      filterOption: newestFirst(),
     );
     if (!mounted) return;
+    _albums = albums;
+    await _show(
+      albums.where((album) => album.isAll).firstOrNull ?? albums.firstOrNull,
+    );
+  }
+
+  /// Shows one folder of the phone; what was chosen elsewhere stays chosen.
+  Future<void> _show(AssetPathEntity? album) async {
     setState(() {
-      _album = albums.isEmpty ? null : albums.first;
+      _album = album;
       _assets.clear();
       _page = 0;
-      _reachedEnd = albums.isEmpty;
+      _loading = false;
+      _reachedEnd = album == null;
     });
     await _more();
+  }
+
+  Future<void> _chooseFolder() async {
+    final chosen = await showModalBottomSheet<AssetPathEntity>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.9,
+        builder: (context, controller) => ListView(
+          controller: controller,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                l.uploadScreenChooseFolder,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            for (final album in _albums)
+              ListTile(
+                leading: Icon(
+                  album.isAll ? Icons.schedule : Icons.folder_outlined,
+                  color: album.id == _album?.id ? Palette.gold : Palette.dim,
+                ),
+                title: Text(folderLabel(album)),
+                subtitle: FutureBuilder<int>(
+                  future: album.assetCountAsync,
+                  builder: (context, count) =>
+                      Text(count.hasData ? '${count.data}' : ''),
+                ),
+                trailing: album.id == _album?.id
+                    ? Icon(Icons.check, color: Palette.gold)
+                    : null,
+                onTap: () => Navigator.pop(context, album),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null || !mounted || chosen.id == _album?.id) return;
+    await _show(chosen);
   }
 
   Future<void> _more() async {
@@ -58,7 +121,8 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     if (album == null || _loading || _reachedEnd) return;
     _loading = true;
     final page = await album.getAssetListPaged(page: _page, size: _pageSize);
-    if (!mounted) return;
+    // Another folder was chosen meanwhile: this page belongs to the old one.
+    if (!mounted || album != _album) return;
     setState(() {
       _assets.addAll(page);
       _page += 1;
@@ -162,6 +226,19 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
             children: [
               if (widget.albumId == null) BackupCard(onStatus: _refreshBadges),
               if (tasks.isNotEmpty) _TaskList(tasks: tasks),
+              if (_album != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const ValueKey('upload-folder'),
+                    onPressed: _albums.length > 1 ? _chooseFolder : null,
+                    icon: const Icon(Icons.folder_open_outlined),
+                    label: Text(
+                      '${folderLabel(_album!)}  ▾',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
               Expanded(child: gallery),
             ],
           ),

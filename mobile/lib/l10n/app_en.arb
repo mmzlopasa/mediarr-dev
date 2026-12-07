@@ -2884,5 +2884,7 @@
   "appLockReasonOpen": "Unlock Mediarr",
   "appLockReasonOn": "Turn on app lock",
   "appLockReasonOff": "Turn off app lock",
-  "appLockCancel": "Cancel"
+  "appLockCancel": "Cancel",
+  "uploadScreenRecents": "Recents",
+  "uploadScreenChooseFolder": "Choose a folder"
 }

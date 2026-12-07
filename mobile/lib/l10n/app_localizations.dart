@@ -9056,6 +9056,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel'**
   String get appLockCancel;
+
+  /// No description provided for @uploadScreenRecents.
+  ///
+  /// In en, this message translates to:
+  /// **'Recents'**
+  String get uploadScreenRecents;
+
+  /// No description provided for @uploadScreenChooseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder'**
+  String get uploadScreenChooseFolder;
 }
 
 class _AppLocalizationsDelegate

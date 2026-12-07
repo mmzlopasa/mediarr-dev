@@ -8,6 +8,9 @@ The server and the web come as one version, such as `v0.2.40`. The apps have ver
 
 ## Apps
 
+### app-v0.10.8
+- Upload shows Recents first, newest at the top, and a folder of the phone can be chosen instead.
+
 ### app-v0.10.7
 - A larger app icon: the fan fills the tile instead of sitting small on black.
 

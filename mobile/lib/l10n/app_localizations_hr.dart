@@ -5301,4 +5301,10 @@ class AppLocalizationsHr extends AppLocalizations {
 
   @override
   String get appLockCancel => 'Odustani';
+
+  @override
+  String get uploadScreenRecents => 'Nedavno';
+
+  @override
+  String get uploadScreenChooseFolder => 'Odaberi mapu';
 }

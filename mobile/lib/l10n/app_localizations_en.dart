@@ -5256,4 +5256,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appLockCancel => 'Cancel';
+
+  @override
+  String get uploadScreenRecents => 'Recents';
+
+  @override
+  String get uploadScreenChooseFolder => 'Choose a folder';
 }

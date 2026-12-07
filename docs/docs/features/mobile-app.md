@@ -37,6 +37,8 @@ The new phone shows under **Account → Devices**, where it can be signed out, a
 
 Choose which albums go to the server under **Backup** in the app. Uploads continue where they stopped after a lost connection, and files already on the server are not sent again.
 
+To send photos by hand, open **Upload**. It shows **Recents**, newest first; tap the folder name above the photos to pick another folder of the phone, such as Camera, Screenshots or a messaging app's pictures. What you chose in one folder stays chosen when you open another.
+
 Administrators also have [Administration](#administration) in the app. An [import](/features/import) is started on the web, where its large ZIP files are uploaded; under **Import** in the app's account menu you can follow it, stop or continue it, and read its report. The kiosk is only on the web.
 
 ## Backup devices

@@ -5349,4 +5349,10 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get appLockCancel => 'Prekliči';
+
+  @override
+  String get uploadScreenRecents => 'Nedavno';
+
+  @override
+  String get uploadScreenChooseFolder => 'Izberi mapo';
 }

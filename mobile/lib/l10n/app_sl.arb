@@ -1489,5 +1489,7 @@
   "appLockReasonOpen": "Odklenite Mediarr",
   "appLockReasonOn": "Vklopite zaklepanje aplikacije",
   "appLockReasonOff": "Izklopite zaklepanje aplikacije",
-  "appLockCancel": "Prekliči"
+  "appLockCancel": "Prekliči",
+  "uploadScreenRecents": "Nedavno",
+  "uploadScreenChooseFolder": "Izberi mapo"
 }
