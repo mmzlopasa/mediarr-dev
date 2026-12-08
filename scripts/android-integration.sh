@@ -33,6 +33,10 @@ timeout 15m flutter build apk --release --suppress-analytics >/tmp/release-build
 	tail -40 /tmp/release-build.log
 	exit 1
 }
+# The release build's Gradle daemon goes too: with it, the runner can run out of memory when the
+# app starts, and the system then stops the emulator itself.
+(cd android && ./gradlew --stop >/dev/null 2>&1)
+free -m
 # Built unsigned, as the server signs it; a key made here for the run is enough to install it.
 keytool -genkeypair -keystore /tmp/ci.jks -storepass android -keypass android -alias ci -dname CN=ci \
 	-keyalg RSA -keysize 2048 -validity 1 >/dev/null 2>&1 || exit 1
@@ -51,6 +55,8 @@ else
 	echo 'THE RELEASE BUILD STOPPED ON START:'
 	timeout 60 adb logcat -d >/tmp/release-start.log 2>&1 || cp /tmp/release-live.log /tmp/release-start.log
 	echo "--- the emulator: $(timeout 10 adb get-state 2>&1) ---"
+	free -m
+	{ dmesg 2>/dev/null || sudo -n dmesg 2>/dev/null; } | grep -iE 'out of memory|killed process' | tail -5
 	echo '--- errors ---'
 	grep -E ' [EF] ' /tmp/release-start.log | grep -vE 'audit|BtGatt|Dck |ActivityManager: sync' | tail -120
 	echo '--- the app and the crash ---'
