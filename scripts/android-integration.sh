@@ -36,7 +36,12 @@ timeout 15m flutter build apk --release --suppress-analytics >/tmp/release-build
 # The release build's Gradle daemon goes too: with it, the runner can run out of memory when the
 # app starts, and the system then stops the emulator itself.
 (cd android && ./gradlew --stop >/dev/null 2>&1)
+# The Kotlin compiler's daemon outlives Gradle's and holds gigabytes of its own.
+pkill -f KotlinCompileDaemon 2>/dev/null
+pkill -f GradleDaemon 2>/dev/null
+sleep 3
 free -m
+ps -eo rss,comm --sort=-rss | head -6
 # Built unsigned, as the server signs it; a key made here for the run is enough to install it.
 keytool -genkeypair -keystore /tmp/ci.jks -storepass android -keypass android -alias ci -dname CN=ci \
 	-keyalg RSA -keysize 2048 -validity 1 >/dev/null 2>&1 || exit 1
