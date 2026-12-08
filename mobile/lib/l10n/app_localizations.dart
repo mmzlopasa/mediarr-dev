@@ -9068,6 +9068,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose a folder'**
   String get uploadScreenChooseFolder;
+
+  /// Short label under the save-to-phone button in the photo viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get viewerScreenSaveShort;
+
+  /// Short label under the comments and hearts button in the photo viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Hearts'**
+  String get viewerScreenHearts;
+
+  /// Shown on the lock screen under the logo.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked. Unlock with your face, fingerprint or the phone\'s PIN.'**
+  String get appLockLockedHint;
+
+  /// A setting that is switched on, as the value beside its name.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get accountSheetOn;
+
+  /// A setting that is switched off, as the value beside its name.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get accountSheetOff;
 }
 
 class _AppLocalizationsDelegate

@@ -5307,4 +5307,20 @@ class AppLocalizationsHr extends AppLocalizations {
 
   @override
   String get uploadScreenChooseFolder => 'Odaberi mapu';
+
+  @override
+  String get viewerScreenSaveShort => 'Spremi';
+
+  @override
+  String get viewerScreenHearts => 'Srca';
+
+  @override
+  String get appLockLockedHint =>
+      'Zaključano. Otključaj licem, otiskom prsta ili PIN-om telefona.';
+
+  @override
+  String get accountSheetOn => 'Uključeno';
+
+  @override
+  String get accountSheetOff => 'Isključeno';
 }

@@ -15,6 +15,7 @@ import '../services/session.dart';
 import '../services/trash.dart';
 import '../services/settings.dart';
 import '../services/timeline.dart';
+import '../scene/scene.dart';
 import '../theme.dart';
 import 'share_sheet.dart';
 import 'cleanup_screen.dart';
@@ -122,52 +123,18 @@ class OrganizeLinks extends ConsumerWidget {
       (Icons.key_outlined, l.organizeScreensApiKeys, const ApiKeysScreen()),
       (Icons.sell_outlined, l.organizeScreensTags, const TagsScreen()),
     ];
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.zero,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        mainAxisExtent: 60,
-      ),
-      itemCount: places.length,
-      itemBuilder: (context, index) {
-        final (icon, label, screen) = places[index];
-        return Material(
-          color: Palette.bg2,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+    // Grouped rows on glass, as in the account and the settings.
+    return SceneGroup(
+      children: [
+        for (final (icon, label, screen) in places)
+          SceneRow(
+            icon: icon,
+            label: label,
             onTap: () =>
                 Navigator.of(context)
                     .push(MaterialPageRoute<void>(builder: (_) => screen)),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  Icon(icon, size: 20, color: Palette.dim),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'Inter Tight',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: Palette.ink,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
-        );
-      },
+      ],
     );
   }
 }

@@ -1491,5 +1491,10 @@
   "appLockReasonOff": "Isključite zaključavanje aplikacije",
   "appLockCancel": "Odustani",
   "uploadScreenRecents": "Nedavno",
-  "uploadScreenChooseFolder": "Odaberi mapu"
+  "uploadScreenChooseFolder": "Odaberi mapu",
+  "viewerScreenSaveShort": "Spremi",
+  "viewerScreenHearts": "Srca",
+  "appLockLockedHint": "Zaključano. Otključaj licem, otiskom prsta ili PIN-om telefona.",
+  "accountSheetOn": "Uključeno",
+  "accountSheetOff": "Isključeno"
 }

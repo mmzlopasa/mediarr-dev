@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mediarr_api/api.dart';
 
 import '../services/session.dart';
+import '../scene/scene.dart';
 import '../theme.dart';
 import 'album_screen.dart';
 import 'devices_screen.dart';
@@ -95,7 +96,11 @@ class _NotificationBellState extends ConsumerState<NotificationBell> {
       builder: (_) => const SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(10, 40, 10, 10),
-          child: GlassCard(radius: 28, child: NotificationsSheet()),
+          child: GlassCard(
+            radius: 28,
+            solid: true,
+            child: NotificationsSheet(),
+          ),
         ),
       ),
     );
@@ -103,16 +108,11 @@ class _NotificationBellState extends ConsumerState<NotificationBell> {
   }
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => GlassCircle(
     tooltip: l.notificationsTitle,
     onPressed: _open,
-    icon: Badge(
-      isLabelVisible: _unread > 0,
-      backgroundColor: Palette.buttonGold,
-      textColor: Palette.onGold,
-      label: Text(_unread > 99 ? '99+' : '$_unread'),
-      child: const Icon(Icons.notifications_none),
-    ),
+    badge: _unread > 0 ? (_unread > 99 ? '99+' : '$_unread') : null,
+    icon: const Icon(Icons.notifications_none),
   );
 }
 

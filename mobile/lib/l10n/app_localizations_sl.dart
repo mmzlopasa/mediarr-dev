@@ -5355,4 +5355,20 @@ class AppLocalizationsSl extends AppLocalizations {
 
   @override
   String get uploadScreenChooseFolder => 'Izberi mapo';
+
+  @override
+  String get viewerScreenSaveShort => 'Shrani';
+
+  @override
+  String get viewerScreenHearts => 'Srčki';
+
+  @override
+  String get appLockLockedHint =>
+      'Zaklenjeno. Odkleni z obrazom, prstnim odtisom ali kodo PIN telefona.';
+
+  @override
+  String get accountSheetOn => 'Vklopljeno';
+
+  @override
+  String get accountSheetOff => 'Izklopljeno';
 }

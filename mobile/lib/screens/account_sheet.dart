@@ -11,7 +11,10 @@ import '../services/backup.dart';
 import '../services/home_widget.dart';
 import '../services/session.dart';
 import '../services/settings.dart';
+import '../scene/scene.dart';
+import '../services/language.dart';
 import '../theme.dart';
+import 'app_header.dart';
 import '../timeline/layout.dart';
 import 'backup_screen.dart';
 import 'devices_screen.dart';
@@ -25,16 +28,21 @@ import 'settings_screen.dart';
 import 'storage_template_screen.dart';
 import '../l10n/l10n.dart';
 
+/// The account as a tall sheet over the app, on the quiet scene of the brand's colours.
 Future<void> showAccountSheet(BuildContext context) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black54,
-      builder: (_) => const SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(10, 40, 10, 10),
-          child: GlassCard(radius: 28, child: AccountSheet()),
+      builder: (_) => ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        child: Stack(
+          children: [
+            Positioned.fill(child: QuietBackdrop(light: Palette.light)),
+            const AccountSheet(),
+          ],
         ),
       ),
     );
@@ -135,326 +143,359 @@ class _AccountSheetState extends ConsumerState<AccountSheet> {
     await notifier.signOut();
   }
 
-  Widget _section(List<Widget> children) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
-    ),
-  );
-
-  /// A label and its value; while the value loads, a grey line where it will be.
-  Widget _row(String label, String? value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label),
-        const SizedBox(width: 16),
-        Expanded(
-          child: value == null
-              ? const Align(
-                  alignment: Alignment.centerRight,
-                  child: SizedBox(width: 64, child: SkeletonLine()),
-                )
-              : Text(
-                  value,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(color: Palette.dim),
-                ),
-        ),
-      ],
-    ),
-  );
-
   Widget _link(String label, String url) => TextButton(
     onPressed: () =>
         launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
     child: Text(label, style: TextStyle(color: Palette.haze)),
   );
 
+  Future<void> _chooseTheme() async {
+    final settings = ref.read(settingsProvider);
+    final chosen = await showDialog<AppTheme>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l.accountSheetAppearance),
+        children: [
+          for (final (theme, label) in [
+            (AppTheme.dark, l.accountSheetDark),
+            (AppTheme.light, l.accountSheetLight),
+            (AppTheme.system, l.accountSheetSystem),
+          ])
+            ListTile(
+              title: Text(label),
+              trailing: settings.theme == theme
+                  ? Icon(Icons.check, color: Palette.gold)
+                  : null,
+              onTap: () => Navigator.pop(context, theme),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null) return;
+    await ref
+        .read(settingsProvider.notifier)
+        .change(ref.read(settingsProvider).copyWith(theme: chosen));
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider).value;
     if (session == null) return const SizedBox.shrink();
-    final text = Theme.of(context).textTheme;
+    final settings = ref.watch(settingsProvider);
+    final language = ref.watch(languageProvider);
+    final scene = SceneAccent.of(context);
     final status = _status;
     final total = status?.diskTotalBytes ?? 0;
     final used = status?.diskUsedBytes ?? 0;
+    final stats = _stats;
+    final quiet = TextStyle(
+      fontFamily: 'Inter Tight',
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      color: Palette.haze,
+    );
+    final themeName = switch (settings.theme) {
+      AppTheme.dark => l.accountSheetDark,
+      AppTheme.light => l.accountSheetLight,
+      AppTheme.system => l.accountSheetSystem,
+    };
+    final failed = _problems?.failed ?? 0;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 42,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: Palette.line2,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          _section([
-            Row(
-              children: [
-                GestureDetector(
-                  onTap: () => _push(const ProfileScreen()),
-                  child: Semantics(
-                    button: true,
-                    label: l.accountSheetEditProfile,
-                    child: PersonAvatar(
-                      session: session,
-                      user: session.user,
-                      size: 48,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        session.user.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: displayTitle(26),
-                      ),
-                      Text(
-                        session.user.email,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall?.copyWith(color: Palette.dim),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: l.accountSheetClose,
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-          ]),
-          // The library in one line, as on the web.
-          Container(
-            color: Palette.bg,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: _stats == null
-                ? const SkeletonLine(widthFactor: 0.55)
-                : Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l.accountSheetPhotosAndVideos(
-                            '${_stats!.photos + _stats!.videos}',
-                          ),
-                          style: text.bodySmall?.copyWith(color: Palette.ink),
-                        ),
-                      ),
-                      Text(
-                        l.accountSheetUsed(formatBytes(_stats!.bytes)),
-                        style: text.bodySmall?.copyWith(color: Palette.ink),
-                      ),
-                    ],
-                  ),
-          ),
-          if ((_problems?.failed ?? 0) > 0)
-            ListTile(
-              leading: Icon(Icons.error_outline, color: Palette.err),
-              title: Text(l.accountSheetFilesFailed(_problems!.failed)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showModalBottomSheet<void>(
-                context: context,
-                showDragHandle: true,
-                builder: (context) => SafeArea(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final asset in _problems!.items)
-                        ListTile(
-                          title: Text(asset.originalName, style: monoData(13)),
-                          subtitle: Text(asset.error ?? ''),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          _section([
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Text(l.accountSheetAppearance, style: text.bodySmall),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: SegmentedButton<AppTheme>(
-                    showSelectedIcon: false,
-                    segments: [
-                      ButtonSegment(
-                        value: AppTheme.dark,
-                        label: Text(l.accountSheetDark),
-                      ),
-                      ButtonSegment(
-                        value: AppTheme.light,
-                        label: Text(l.accountSheetLight),
-                      ),
-                      ButtonSegment(
-                        value: AppTheme.system,
-                        label: Text(l.accountSheetSystem),
-                      ),
-                    ],
-                    selected: {ref.watch(settingsProvider).theme},
-                    onSelectionChanged: (choice) => ref
-                        .read(settingsProvider.notifier)
-                        .change(
-                          ref
-                              .read(settingsProvider)
-                              .copyWith(theme: choice.first),
-                        ),
-                  ),
-                ),
-              ],
-            ),
-          ]),
-          Divider(color: Palette.line, height: 1),
-          _section([
-            const SizedBox(height: 6),
-            Text(l.accountSheetServerDisk, style: text.titleMedium),
-            const SizedBox(height: 10),
-            LinearProgressIndicator(
-              value: total > 0 ? used / total : 0,
-              color: Palette.gold,
-              backgroundColor: Palette.line2,
-              minHeight: 6,
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        0,
+        10,
+        0,
+        24 + MediaQuery.viewPaddingOf(context).bottom,
+      ),
+      children: [
+        Center(
+          child: Container(
+            width: 38,
+            height: 5,
+            decoration: BoxDecoration(
+              color: Palette.line2,
               borderRadius: BorderRadius.circular(3),
             ),
-            const SizedBox(height: 8),
-            Text(
-              status == null
-                  ? (_online
-                        ? l.accountSheetLoading
-                        : l.accountSheetServerNoAnswer)
-                  : l.accountSheetDiskUsed(
-                      formatBytes(used),
-                      formatBytes(total),
-                    ),
-              style: text.bodySmall,
-            ),
-          ]),
-          _section([
-            if (_appVersion != null)
-              _row(l.accountSheetAppVersion, _appVersion!),
-            _row(
-              l.accountSheetServerVersion,
-              status?.version ?? (_online ? null : '—'),
-            ),
-            if (status?.updateAvailable == true)
-              _row(
-                l.accountSheetNewVersion,
-                l.accountSheetIsAvailable('${status?.latestVersion}'),
-              ),
-            if (_serverName != null && _serverName != 'Mediarr')
-              _row(l.accountSheetServer, _serverName!),
-            _row(l.accountSheetServerAddress, session.serverUrl),
-          ]),
-          Divider(color: Palette.line, height: 1),
-          const SizedBox(height: 6),
-          ListTile(
-            leading: Icon(Icons.cleaning_services_outlined, color: Palette.dim),
-            title: Text(l.accountSheetFreeUpSpace),
-            onTap: () => _push(const FreeSpaceScreen()),
           ),
-          ListTile(
-            leading: Icon(Icons.person_outline, color: Palette.dim),
-            title: Text(l.accountSheetProfile),
-            onTap: () => _push(const ProfileScreen()),
-          ),
-          ListTile(
-            leading: Icon(Icons.qr_code_2, color: Palette.dim),
-            title: Text(l.accountSheetSignInOnAnotherDevice),
-            onTap: () => _push(const ShowSignInCodeScreen()),
-          ),
-          ListTile(
-            leading: Icon(Icons.phone_iphone, color: Palette.dim),
-            title: Text(l.accountSheetBackupDevices),
-            onTap: () => _push(const BackupDevicesScreen()),
-          ),
-          ListTile(
-            leading: Icon(Icons.download_outlined, color: Palette.dim),
-            title: Text(l.accountSheetImport),
-            onTap: () => _push(const ImportsScreen()),
-          ),
-          ListTile(
-            leading: Icon(Icons.ios_share, color: Palette.dim),
-            title: Text(l.accountSheetExport),
-            onTap: () => _push(const ExportsScreen()),
-          ),
-          if (session.user.isAdmin)
-            ListTile(
-              leading: Icon(
-                Icons.admin_panel_settings_outlined,
-                color: Palette.dim,
-              ),
-              title: Text(l.accountSheetAdministration),
-              onTap: () => _push(const AdminScreen()),
-            ),
-          if (session.user.isAdmin)
-            ListTile(
-              leading: Icon(Icons.backup_outlined, color: Palette.dim),
-              title: Text(l.accountSheetBackup),
-              onTap: () => _push(const BackupScreen()),
-            ),
-          if (session.user.isAdmin)
-            ListTile(
-              leading: Icon(Icons.devices_other_outlined, color: Palette.dim),
-              title: Text(l.accountSheetAllBackupDevices),
-              onTap: () => _push(const BackupDevicesScreen(all: true)),
-            ),
-          if (session.user.isAdmin)
-            ListTile(
-              leading: Icon(Icons.drive_file_move_outline, color: Palette.dim),
-              title: Text(l.accountSheetStorageTemplate),
-              onTap: () => _push(const StorageTemplateScreen()),
-            ),
-          ListTile(
-            leading: Icon(Icons.settings_outlined, color: Palette.dim),
-            title: Text(l.accountSheetSettings),
-            onTap: () => _push(const SettingsScreen()),
-          ),
-          ListTile(
-            leading: Icon(Icons.logout, color: Palette.dim),
-            title: Text(l.accountSheetSignOut),
-            onTap: () => _signOut(session),
-          ),
-          const SizedBox(height: 12),
-          const Center(child: BrandLogo(size: 16)),
-          Wrap(
-            alignment: WrapAlignment.center,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 14, 0),
+          child: Row(
             children: [
-              _link(l.accountSheetDocumentation, 'https://docs.mediarr.app'),
-              _link('GitHub', 'https://github.com/mediarr-app/mediarr'),
-              TextButton(
-                onPressed: () => showLicensePage(
-                  context: context,
-                  applicationName: 'Mediarr',
-                  applicationIcon: const BrandMark(size: 40),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(l.appHeaderAccount, style: sceneSerif(50)),
                 ),
-                child: Text(
-                  l.accountSheetLicenses,
-                  style: TextStyle(color: Palette.haze),
+              ),
+              GlassCircle(
+                tooltip: l.accountSheetClose,
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+        ),
+        // Who is signed in, the library in one line, and the server's disk.
+        GlassCard(
+          radius: 28,
+          margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Semantics(
+                button: true,
+                label: l.accountSheetEditProfile,
+                child: GestureDetector(
+                  onTap: () => _push(const ProfileScreen()),
+                  child: PersonAvatar(
+                    session: session,
+                    user: session.user,
+                    size: 60,
+                    color: scene.accent,
+                    ink: scene.deep,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      session.user.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sceneSerif(25),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      session.user.email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: quiet,
+                    ),
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: total > 0 ? used / total : 0,
+                        color: scene.accent,
+                        backgroundColor: Palette.light
+                            ? const Color(0x1A28181A)
+                            : const Color(0x24FFFFFF),
+                        minHeight: 5,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    if (stats == null)
+                      const SkeletonLine(widthFactor: 0.8)
+                    else
+                      Text(
+                        '${l.accountSheetPhotosAndVideos('${stats.photos + stats.videos}')} · ${l.accountSheetUsed(formatBytes(stats.bytes))}',
+                        style: quiet.copyWith(fontSize: 12),
+                      ),
+                    Text(
+                      status == null
+                          ? (_online
+                                ? l.accountSheetLoading
+                                : l.accountSheetServerNoAnswer)
+                          : '${l.accountSheetServerDisk}: ${l.accountSheetDiskUsed(formatBytes(used), formatBytes(total))}',
+                      style: quiet.copyWith(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (failed > 0) ...[
+          const SizedBox(height: 16),
+          SceneGroup(
+            children: [
+              SceneRow(
+                icon: Icons.error_outline,
+                label: l.accountSheetFilesFailed(failed),
+                danger: true,
+                onTap: () => showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (context) => SafeArea(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final asset in _problems!.items)
+                          ListTile(
+                            title: Text(
+                              asset.originalName,
+                              style: monoData(13),
+                            ),
+                            subtitle: Text(asset.error ?? ''),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
         ],
-      ),
+        SceneGroup(
+          title: l.settingsScreenThisPhone,
+          children: [
+            SceneRow(
+              icon: Icons.cloud_done_outlined,
+              label: l.settingsScreenBackup,
+              onTap: () => _push(const UploadPage()),
+            ),
+            SceneRow(
+              icon: Icons.lock_outline,
+              label: l.appLockTitle,
+              value: settings.appLock ? l.accountSheetOn : l.accountSheetOff,
+              onTap: () => _push(const AppLockSettings()),
+            ),
+            SceneRow(
+              icon: Icons.contrast,
+              label: l.accountSheetAppearance,
+              value: themeName,
+              onTap: _chooseTheme,
+            ),
+            SceneRow(
+              icon: Icons.language,
+              label: l.languageTitle,
+              value: appLanguages[language],
+              onTap: () => _push(const LanguageSettings()),
+            ),
+            SceneRow(
+              icon: Icons.cleaning_services_outlined,
+              label: l.accountSheetFreeUpSpace,
+              onTap: () => _push(const FreeSpaceScreen()),
+            ),
+            SceneRow(
+              icon: Icons.settings_outlined,
+              label: l.accountSheetSettings,
+              onTap: () => _push(const SettingsScreen()),
+            ),
+          ],
+        ),
+        SceneGroup(
+          title: l.accountSheetProfile,
+          children: [
+            SceneRow(
+              icon: Icons.person_outline,
+              label: l.accountSheetProfile,
+              onTap: () => _push(const ProfileScreen()),
+            ),
+            SceneRow(
+              icon: Icons.qr_code_2,
+              label: l.accountSheetSignInOnAnotherDevice,
+              onTap: () => _push(const ShowSignInCodeScreen()),
+            ),
+            SceneRow(
+              icon: Icons.phone_iphone,
+              label: l.accountSheetBackupDevices,
+              onTap: () => _push(const BackupDevicesScreen()),
+            ),
+            SceneRow(
+              icon: Icons.download_outlined,
+              label: l.accountSheetImport,
+              onTap: () => _push(const ImportsScreen()),
+            ),
+            SceneRow(
+              icon: Icons.ios_share,
+              label: l.accountSheetExport,
+              onTap: () => _push(const ExportsScreen()),
+            ),
+          ],
+        ),
+        SceneGroup(
+          title: l.accountSheetServer,
+          children: [
+            if (session.user.isAdmin) ...[
+              SceneRow(
+                icon: Icons.dns_outlined,
+                label: l.accountSheetAdministration,
+                onTap: () => _push(const AdminScreen()),
+              ),
+              SceneRow(
+                icon: Icons.backup_outlined,
+                label: l.accountSheetBackup,
+                onTap: () => _push(const BackupScreen()),
+              ),
+              SceneRow(
+                icon: Icons.devices_other_outlined,
+                label: l.accountSheetAllBackupDevices,
+                onTap: () => _push(const BackupDevicesScreen(all: true)),
+              ),
+              SceneRow(
+                icon: Icons.drive_file_move_outline,
+                label: l.accountSheetStorageTemplate,
+                onTap: () => _push(const StorageTemplateScreen()),
+              ),
+            ],
+            if (_appVersion != null)
+              SceneRow(
+                icon: Icons.smartphone,
+                label: l.accountSheetAppVersion,
+                value: _appVersion,
+              ),
+            SceneRow(
+              icon: Icons.info_outline,
+              label: l.accountSheetServerVersion,
+              value: status?.version ?? (_online ? null : '—'),
+              trailing: status == null && _online
+                  ? const SizedBox(width: 64, child: SkeletonLine())
+                  : null,
+            ),
+            if (status?.updateAvailable == true)
+              SceneRow(
+                icon: Icons.new_releases_outlined,
+                label: l.accountSheetNewVersion,
+                value: l.accountSheetIsAvailable('${status?.latestVersion}'),
+              ),
+            if (_serverName != null && _serverName != 'Mediarr')
+              SceneRow(
+                icon: Icons.dns_outlined,
+                label: l.accountSheetServer,
+                value: _serverName,
+              ),
+            SceneRow(
+              icon: Icons.link,
+              label: l.accountSheetServerAddress,
+              value: session.serverUrl,
+            ),
+            SceneRow(
+              icon: Icons.logout,
+              label: l.accountSheetSignOut,
+              danger: true,
+              chevron: false,
+              onTap: () => _signOut(session),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const Center(child: BrandLogo(size: 16)),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            _link(l.accountSheetDocumentation, 'https://docs.mediarr.app'),
+            _link('GitHub', 'https://github.com/mediarr-app/mediarr'),
+            TextButton(
+              onPressed: () => showLicensePage(
+                context: context,
+                applicationName: 'Mediarr',
+                applicationIcon: const BrandMark(size: 40),
+              ),
+              child: Text(
+                l.accountSheetLicenses,
+                style: TextStyle(color: Palette.haze),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

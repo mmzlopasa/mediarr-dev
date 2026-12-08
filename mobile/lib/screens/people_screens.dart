@@ -1,6 +1,7 @@
 import '../motion.dart';
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +12,11 @@ import '../services/dispose_later.dart';
 import '../services/search_query.dart';
 import '../services/session.dart';
 import '../services/timeline.dart';
+import '../scene/lead.dart';
+import '../scene/scene.dart';
 import '../theme.dart';
+import 'app_header.dart';
+import 'map_screen.dart';
 import 'album_sheets.dart';
 import 'asset_picture.dart';
 import 'search_filters_sheet.dart';
@@ -146,7 +151,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         text: l.peopleScreensSearchFailed,
       );
     } else if (result == null) {
-      body = EmptyMessage(icon: Icons.search, text: l.peopleScreensDescribe);
+      body = _SearchHome(
+        session: _session,
+        hint: l.peopleScreensDescribe,
+        onPlace: (name) {
+          _query.text = name;
+          unawaited(_search());
+        },
+      );
     } else {
       final chips = chipsFor(result.filters, _q, _dayLabel);
       body = Column(
@@ -197,23 +209,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     text: l.peopleScreensNothingFound,
                   )
                 : GridView.builder(
-                    padding: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 120),
                     gridDelegate:
                         const SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 130,
-                          mainAxisSpacing: 4,
-                          crossAxisSpacing: 4,
+                          mainAxisSpacing: 5,
+                          crossAxisSpacing: 5,
                         ),
                     itemCount: result.items.length,
                     itemBuilder: (context, index) => GestureDetector(
                       onTap: () => _open(index),
-                      child: AssetPicture(
-                        session: _session,
-                        id: result.items[index].id,
-                        fit: BoxFit.cover,
-                        error: Icon(
-                          Icons.broken_image_outlined,
-                          color: Palette.dim,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: AssetPicture(
+                          session: _session,
+                          id: result.items[index].id,
+                          fit: BoxFit.cover,
+                          memCacheWidth:
+                              (130 * MediaQuery.devicePixelRatioOf(context))
+                                  .round(),
+                          error: Icon(
+                            Icons.broken_image_outlined,
+                            color: Palette.dim,
+                          ),
                         ),
                       ),
                     ),
@@ -222,19 +240,45 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ],
       );
     }
-    return Scaffold(
-      appBar: AppBar(
-        title: TextField(
-          controller: _query,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: l.peopleScreensSearchHint,
-            border: InputBorder.none,
+    // Opened from somewhere else, the screen has its way back; as a tab of the app it does not.
+    final pushed = ModalRoute.of(context)?.canPop ?? false;
+    final ink = Palette.ink;
+    final field = Container(
+      height: 50,
+      padding: const EdgeInsets.only(left: 16, right: 4),
+      decoration: BoxDecoration(
+        color: Palette.light
+            ? const Color(0xA6FFFFFF)
+            : const Color(0x9E1E1618),
+        borderRadius: BorderRadius.circular(25),
+        border: Border.all(color: glassEdge, width: 0.5),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.search, size: 21, color: ink),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: _query,
+              autofocus: pushed && widget.initialQuery == null,
+              textInputAction: TextInputAction.search,
+              style: TextStyle(
+                fontFamily: 'Inter Tight',
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+                color: ink,
+              ),
+              decoration: InputDecoration(
+                hintText: l.peopleScreensSearchHint,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                isCollapsed: true,
+              ),
+              onSubmitted: (_) => _search(),
+            ),
           ),
-          onSubmitted: (_) => _search(),
-        ),
-        actions: [
           if (_askOn)
             IconButton(
               tooltip: l.peopleScreensAsk,
@@ -261,12 +305,259 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
           IconButton(
             tooltip: l.peopleScreensSearch,
-            icon: const Icon(Icons.search),
+            icon: const Icon(Icons.arrow_forward),
             onPressed: _search,
           ),
         ],
       ),
-      body: body,
+    );
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (pushed)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 16, 0),
+                child: Row(
+                  children: [
+                    GlassCircle(
+                      tooltip: MaterialLocalizations.of(context)
+                          .backButtonTooltip,
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        widget.albumTitle ?? l.homeScreenSearch,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sceneSerif(34),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              AppHeader(title: l.homeScreenSearch, bell: false),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: field,
+            ),
+            Expanded(child: body),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What the search offers before anything is typed: the people and places of the library, live.
+class _SearchHome extends ConsumerStatefulWidget {
+  const _SearchHome({
+    required this.session,
+    required this.hint,
+    required this.onPlace,
+  });
+
+  final Session session;
+  final String hint;
+  final ValueChanged<String> onPlace;
+
+  @override
+  ConsumerState<_SearchHome> createState() => _SearchHomeState();
+}
+
+class _SearchHomeState extends ConsumerState<_SearchHome> {
+  List<Person>? _people;
+  List<ExplorePlace>? _places;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final list = await widget.session.api.listPeople();
+      final named =
+          (list?.people ?? const <Person>[])
+              .where((person) => !person.hidden && person.name.isNotEmpty)
+              .toList()
+            ..sort((a, b) => b.assetCount.compareTo(a.assetCount));
+      if (mounted) setState(() => _people = named.take(12).toList());
+    } catch (_) {
+      if (mounted) setState(() => _people = const []);
+    }
+    try {
+      final response = await widget.session.api.listExplorePlacesWithHttpInfo();
+      final list = response.statusCode < 400 && response.body.isNotEmpty
+          ? ExplorePlaces.fromJson(jsonDecode(response.body))
+          : null;
+      if (mounted) setState(() => _places = list?.places ?? const []);
+    } catch (_) {
+      if (mounted) setState(() => _places = const []);
+    }
+  }
+
+  void _open(Widget screen) => unawaited(
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final people = _people;
+    final places = _places;
+    // The first place leads the screen's colours.
+    leadScene(
+      context,
+      ref,
+      SceneSlot.search,
+      places != null && places.isNotEmpty ? places.first.coverId : null,
+    );
+    final skeleton = Palette.light
+        ? const Color(0x1428181A)
+        : const Color(0x14FFFFFF);
+    Widget row(double height, int count, Widget Function(int) item) => SizedBox(
+      height: height,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: count,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (_, index) => item(index),
+      ),
+    );
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 120),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+          child: Text(
+            widget.hint,
+            style: TextStyle(
+              fontFamily: 'Inter Tight',
+              fontSize: 13,
+              color: Palette.haze,
+            ),
+          ),
+        ),
+        if (people == null || people.isNotEmpty) ...[
+          SceneSectionTitle(
+            l.exploreScreenPeople,
+            action: l.exploreScreenAllPeople,
+            onAction: () => _open(const PeopleScreen()),
+          ),
+          if (people == null)
+            row(
+              94,
+              5,
+              (_) => Container(
+                width: 68,
+                height: 68,
+                margin: const EdgeInsets.only(bottom: 26),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: skeleton,
+                ),
+              ),
+            )
+          else
+            row(
+              94,
+              people.length,
+              (index) => Semantics(
+                button: true,
+                label: people[index].name,
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () => _open(_PersonScreen(person: people[index])),
+                  child: SizedBox(
+                    width: 68,
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 68,
+                          height: 68,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: glassEdge),
+                          ),
+                          child: ClipOval(
+                            child: _PersonPicture(
+                              session: widget.session,
+                              id: people[index].id,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          people[index].name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Inter Tight',
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: Palette.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+        if (places == null || places.isNotEmpty) ...[
+          SceneSectionTitle(
+            l.exploreScreenPlaces,
+            action: l.mapScreenTitle,
+            onAction: () => _open(const MapScreen()),
+          ),
+          if (places == null)
+            row(
+              112,
+              3,
+              (_) => Container(
+                width: 156,
+                decoration: BoxDecoration(
+                  color: skeleton,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+            )
+          else
+            row(
+              112,
+              places.length,
+              (index) => SizedBox(
+                width: 156,
+                child: PhotoCard(
+                  radius: 24,
+                  titleSize: 21,
+                  title: places[index].name,
+                  subtitle: l.storiesStripItems(places[index].assetCount),
+                  semanticsLabel: places[index].name,
+                  onTap: () => widget.onPlace(places[index].name),
+                  picture: AssetPicture(
+                    session: widget.session,
+                    id: places[index].coverId,
+                    fit: BoxFit.cover,
+                    memCacheWidth:
+                        (156 * MediaQuery.devicePixelRatioOf(context)).round(),
+                    error: const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ],
     );
   }
 }

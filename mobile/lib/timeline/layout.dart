@@ -2,8 +2,8 @@ import 'package:mediarr_api/api.dart';
 
 import '../l10n/l10n.dart';
 
-const gap = 3.0;
-const monthHeaderHeight = 60.0;
+const gap = 5.0;
+const monthHeaderHeight = 76.0;
 const dayHeaderHeight = 40.0;
 
 sealed class TimelineRow {
@@ -11,10 +11,13 @@ sealed class TimelineRow {
 }
 
 class HeaderRow extends TimelineRow {
-  HeaderRow(this.label, {required this.isMonth});
+  HeaderRow(this.label, {required this.isMonth, this.count});
 
   final String label;
   final bool isMonth;
+
+  /// How many items the month holds, shown beside its title.
+  final int? count;
 
   @override
   double get height => isMonth ? monthHeaderHeight : dayHeaderHeight;
@@ -28,6 +31,32 @@ class Tile {
   /// The position in the whole timeline, for opening the viewer.
   final int index;
   final double width;
+}
+
+/// A tile with its own place inside a [BlockRow].
+class PlacedTile extends Tile {
+  PlacedTile(
+    super.item,
+    super.index,
+    super.width, {
+    required this.left,
+    required this.top,
+    required this.height,
+  });
+
+  final double left;
+  final double top;
+  final double height;
+}
+
+/// One large tile two squares wide and two high, beside two rows of small ones: the mosaic's beat.
+class BlockRow extends TimelineRow {
+  BlockRow(this.tiles, this.height);
+
+  final List<PlacedTile> tiles;
+
+  @override
+  final double height;
 }
 
 class TilesRow extends TimelineRow {
@@ -96,6 +125,78 @@ List<TilesRow> squares(
   ];
 }
 
+/// How many items a mosaic block holds with [perRow] squares to a row.
+int blockSize(int perRow) => 1 + 2 * (perRow - 2);
+
+/// Rows of plain squares between two blocks of the mosaic.
+const _rowsBetweenBlocks = 5;
+
+/// Squares with a large tile now and then: the first of each group, and again after a few rows,
+/// on alternate sides. Every height is known from the count alone, so nothing moves as images load.
+List<TimelineRow> mosaic(
+  List<TimelineItem> items,
+  int start,
+  double width,
+  int perRow,
+) {
+  final size = blockSize(perRow);
+  if (perRow < 3 || items.length < size) {
+    return squares(items, start, width, perRow);
+  }
+  final side = (width - gap * (perRow - 1)) / perRow;
+  final big = side * 2 + gap;
+  final rows = <TimelineRow>[];
+  var from = 0;
+  var plain = _rowsBetweenBlocks;
+  var right = false;
+  while (from < items.length) {
+    if (plain >= _rowsBetweenBlocks && items.length - from >= size) {
+      final bigLeft = right ? width - big : 0.0;
+      final smallLeft = right ? 0.0 : big + gap;
+      final tiles = [
+        PlacedTile(
+          items[from],
+          start + from,
+          big,
+          left: bigLeft,
+          top: 0,
+          height: big,
+        ),
+      ];
+      var k = from + 1;
+      for (var row = 0; row < 2; row++) {
+        for (var column = 0; column < perRow - 2; column++) {
+          tiles.add(
+            PlacedTile(
+              items[k],
+              start + k,
+              side,
+              left: smallLeft + column * (side + gap),
+              top: row * (side + gap),
+              height: side,
+            ),
+          );
+          k++;
+        }
+      }
+      rows.add(BlockRow(tiles, big));
+      from = k;
+      plain = 0;
+      right = !right;
+      continue;
+    }
+    final to = from + perRow < items.length ? from + perRow : items.length;
+    rows.add(
+      TilesRow([
+        for (var i = from; i < to; i++) Tile(items[i], start + i, side),
+      ], side),
+    );
+    from = to;
+    plain++;
+  }
+  return rows;
+}
+
 /// A whole month from aspect ratios alone, so nothing moves as images load.
 List<TimelineRow> layoutMonth(
   List<TimelineItem> items, {
@@ -105,12 +206,18 @@ List<TimelineRow> layoutMonth(
   required String Function(String localAt) dayLabel,
   int perRow = 0,
   bool byDay = true,
+  bool withMosaic = false,
+  int? count,
 }) {
   final target = rowHeightFor(width);
-  List<TilesRow> arrange(List<TimelineItem> part, int first) => perRow > 0
-      ? squares(part, first, width, perRow)
+  List<TimelineRow> arrange(List<TimelineItem> part, int first) => perRow > 0
+      ? (withMosaic
+            ? mosaic(part, first, width, perRow)
+            : squares(part, first, width, perRow))
       : justify(part, first, width, target);
-  final rows = <TimelineRow>[HeaderRow(monthLabel, isMonth: true)];
+  final rows = <TimelineRow>[
+    HeaderRow(monthLabel, isMonth: true, count: count),
+  ];
   if (!byDay) {
     rows.addAll(arrange(items, start));
     return rows;
@@ -130,12 +237,25 @@ List<TimelineRow> layoutMonth(
 }
 
 /// Height of a month that has not loaded yet.
-double estimateMonthHeight(int count, double width, [int perRow = 0]) {
+double estimateMonthHeight(
+  int count,
+  double width, [
+  int perRow = 0,
+  bool withMosaic = false,
+]) {
   if (perRow > 0) {
     final side = (width - gap * (perRow - 1)) / perRow;
-    return monthHeaderHeight +
-        (count < 12 ? count : 12) * dayHeaderHeight +
-        (count / perRow).ceil() * (side + gap);
+    final days = count < 12 ? count : 12;
+    var rows = (count / perRow).ceil().toDouble();
+    if (withMosaic && perRow >= 3) {
+      // A block takes two rows for fewer items than two plain rows hold.
+      final size = blockSize(perRow);
+      final blocks = (count / (size + perRow * _rowsBetweenBlocks))
+          .ceil()
+          .clamp(0, count ~/ size);
+      rows += blocks * (2 - size / perRow);
+    }
+    return monthHeaderHeight + days * dayHeaderHeight + rows * (side + gap);
   }
   final target = rowHeightFor(width);
   final fitting = (width / (1.4 * target + gap)).clamp(1.0, 100.0);

@@ -131,6 +131,10 @@ void main() {
       // The photo opens in the viewer, with its details.
       await tester.tap(find.byType(AssetPicture).first, warnIfMissed: false);
       await waitFor(tester, find.byTooltip('Details'));
+      // The panel under the photo holds what is done most, with short labels.
+      expect(find.byTooltip('Save to this phone'), findsOneWidget);
+      expect(find.text('Save'), findsOneWidget);
+      expect(find.byTooltip('Share'), findsOneWidget);
       await tester.tap(find.byTooltip('Details'));
       await waitFor(tester, find.text('beach.jpg'));
     },

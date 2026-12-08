@@ -207,24 +207,66 @@ class _AssetFactsDialogState extends State<AssetFactsDialog> {
 
 /// One to five stars. Choosing the stars it already has takes them away.
 class RatingRow extends StatelessWidget {
-  const RatingRow({super.key, required this.rating, required this.onRate});
+  const RatingRow({
+    super.key,
+    required this.rating,
+    required this.onRate,
+    this.compact = false,
+    this.color,
+  });
 
   final int rating;
   final ValueChanged<int> onRate;
 
+  /// Small stars close together, as in the viewer's panel; told by their label, not a tooltip.
+  final bool compact;
+
+  /// The colour of the stars given, the accent of the screen as a rule.
+  final Color? color;
+
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      for (var stars = 1; stars <= 5; stars++)
-        IconButton(
-          tooltip: l.assetFactsStars('$stars'),
-          isSelected: stars == rating,
-          icon: Icon(
-            stars <= rating ? Icons.star : Icons.star_border,
-            color: stars <= rating ? Palette.gold : Palette.dim,
-          ),
-          onPressed: () => onRate(stars == rating ? 0 : stars),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) => compact
+      ? Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var stars = 1; stars <= 5; stars++)
+              Semantics(
+                button: true,
+                selected: stars == rating,
+                label: l.assetFactsStars('$stars'),
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onRate(stars == rating ? 0 : stars),
+                  child: SizedBox(
+                    width: 28,
+                    height: 44,
+                    child: Icon(
+                      stars <= rating
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      size: 21,
+                      color: stars <= rating
+                          ? (color ?? Palette.gold)
+                          : (color ?? Palette.gold).withValues(alpha: 0.5),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        )
+      : Row(
+          children: [
+            for (var stars = 1; stars <= 5; stars++)
+              IconButton(
+                tooltip: l.assetFactsStars('$stars'),
+                isSelected: stars == rating,
+                icon: Icon(
+                  stars <= rating ? Icons.star : Icons.star_border,
+                  color: stars <= rating ? Palette.gold : Palette.dim,
+                ),
+                onPressed: () => onRate(stars == rating ? 0 : stars),
+              ),
+          ],
+        );
 }

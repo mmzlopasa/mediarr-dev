@@ -5262,4 +5262,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get uploadScreenChooseFolder => 'Choose a folder';
+
+  @override
+  String get viewerScreenSaveShort => 'Save';
+
+  @override
+  String get viewerScreenHearts => 'Hearts';
+
+  @override
+  String get appLockLockedHint =>
+      'Locked. Unlock with your face, fingerprint or the phone\'s PIN.';
+
+  @override
+  String get accountSheetOn => 'On';
+
+  @override
+  String get accountSheetOff => 'Off';
 }

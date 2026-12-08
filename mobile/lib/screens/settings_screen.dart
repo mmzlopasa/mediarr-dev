@@ -52,14 +52,14 @@ class SettingsScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 18, 8, 8),
+          padding: const EdgeInsets.fromLTRB(18, 20, 18, 8),
           child: Text(
-            title.toUpperCase(),
+            title,
             style: TextStyle(
-              color: Palette.dim,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.4,
+              fontFamily: 'Inter Tight',
+              color: Palette.haze,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),

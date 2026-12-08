@@ -5344,4 +5344,20 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get uploadScreenChooseFolder => 'Ordner wählen';
+
+  @override
+  String get viewerScreenSaveShort => 'Sichern';
+
+  @override
+  String get viewerScreenHearts => 'Herzen';
+
+  @override
+  String get appLockLockedHint =>
+      'Gesperrt. Entsperre mit Gesicht, Fingerabdruck oder der PIN des Telefons.';
+
+  @override
+  String get accountSheetOn => 'An';
+
+  @override
+  String get accountSheetOff => 'Aus';
 }

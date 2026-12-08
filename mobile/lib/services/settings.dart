@@ -10,9 +10,9 @@ const minPerRow = 2;
 const maxPerRow = 6;
 
 enum AppAccent {
-  // Midnight blue, the default; buttons stay gold whatever is chosen here.
+  // The accent of screens no photo leads; the brand's gold is the default.
   blue(0xFF8FB0FF, 0xFF23358F),
-  gold(0xFFFFD76A, 0xFF8A6500),
+  gold(0xFFFFD46E, 0xFF8A6500),
   violet(0xFF8B7CFF, 0xFF5A49E6),
   mint(0xFF8EF0C8, 0xFF0B8F69),
   rose(0xFFFF9AC8, 0xFFD6489C);
@@ -126,7 +126,7 @@ class FreeSpaceRules {
 /// Settings of this phone. Things that differ per device stay on the device.
 class AppSettings {
   const AppSettings({
-    this.perRow = 4,
+    this.perRow = 3,
     this.groupByDay = true,
     this.loadOriginal = true,
     this.tapToNavigate = false,
@@ -134,8 +134,8 @@ class AppSettings {
     this.loopVideos = false,
     this.forceOriginalVideo = true,
     this.haptics = true,
-    this.accent = AppAccent.blue,
-    this.theme = AppTheme.system,
+    this.accent = AppAccent.gold,
+    this.theme = AppTheme.dark,
     this.readOnly = false,
     this.mirrorAlbums = false,
     this.freeSpace = const FreeSpaceRules(),
@@ -148,7 +148,7 @@ class AppSettings {
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json) => AppSettings(
-    perRow: ((json['perRow'] as int?) ?? 4).clamp(minPerRow, maxPerRow),
+    perRow: ((json['perRow'] as int?) ?? 3).clamp(minPerRow, maxPerRow),
     groupByDay: json['groupByDay'] as bool? ?? true,
     loadOriginal: json['loadOriginal'] as bool? ?? true,
     tapToNavigate: json['tapToNavigate'] as bool? ?? false,
@@ -158,11 +158,11 @@ class AppSettings {
     haptics: json['haptics'] as bool? ?? true,
     accent: AppAccent.values.firstWhere(
       (accent) => accent.name == json['accent'],
-      orElse: () => AppAccent.blue,
+      orElse: () => AppAccent.gold,
     ),
     theme: AppTheme.values.firstWhere(
       (theme) => theme.name == json['theme'],
-      orElse: () => AppTheme.system,
+      orElse: () => AppTheme.dark,
     ),
     readOnly: json['readOnly'] as bool? ?? false,
     mirrorAlbums: json['mirrorAlbums'] as bool? ?? false,

@@ -11,11 +11,13 @@ import 'screens/login_screen.dart';
 import 'services/language.dart';
 import 'services/session.dart';
 import 'services/settings.dart';
+import 'scene/scene.dart';
 import 'theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
+  BlurBudget.watch();
   runApp(const ProviderScope(child: MediarrApp()));
 }
 

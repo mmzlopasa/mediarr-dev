@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:mediarr_api/api.dart';
 
 import '../services/session.dart';
 import '../services/trash.dart';
 import '../services/timeline.dart';
 import '../services/uploads.dart';
+import '../scene/lead.dart';
+import '../scene/scene.dart';
 import '../theme.dart';
 import 'fix_sheet.dart';
 import 'share_sheet.dart';
@@ -36,13 +39,29 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen> {
   static const _pollEvery = Duration(seconds: 5);
   final _selected = <String>{};
   Timer? _poll;
+  AccountStats? _stats;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _store.refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _store.refresh();
+      _loadStats();
+    });
     // New photos appear while uploads and server processing are going on.
     _poll = Timer.periodic(_pollEvery, (_) => _store.refresh());
+  }
+
+  /// The count under the title, from the server.
+  Future<void> _loadStats() async {
+    final session = ref.read(sessionProvider).value;
+    if (session == null) return;
+    try {
+      final stats = await session.api.getMyStats();
+      if (mounted && stats != null) setState(() => _stats = stats);
+    } on ApiException {
+      // The line stays a skeleton until the server answers.
+    }
   }
 
   @override
@@ -168,6 +187,17 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen> {
     final months = store.months;
 
     if (session == null) return const SizedBox.shrink();
+    // The newest photo leads the library: its colours are the screen's.
+    String? lead;
+    for (final month in months ?? const <TimelineMonth>[]) {
+      final items = month.items;
+      if (items != null && items.isNotEmpty) {
+        lead = items.first.id;
+        break;
+      }
+    }
+    leadScene(context, ref, SceneSlot.media, lead);
+    final stats = _stats;
 
     Widget body;
     if (months == null) {
@@ -188,6 +218,7 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen> {
       );
     } else {
       body = TimelineGrid(
+        onRefresh: _loadStats,
         header: StoriesStrip(session: session),
         store: store,
         session: session,
@@ -211,7 +242,20 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen> {
             child: Row(
               children: [
                 if (_selected.isEmpty) ...[
-                  Expanded(child: AppHeader(title: l.timelineScreenMedia)),
+                  Expanded(
+                    child: AppHeader(
+                      title: l.timelineScreenMedia,
+                      subtitle: stats == null
+                          ? const SizedBox(width: 150, child: SkeletonLine())
+                          : Text(
+                              l.accountSheetPhotosAndVideos(
+                                NumberFormat.decimalPattern(
+                                  Localizations.localeOf(context).toString(),
+                                ).format(stats.photos + stats.videos),
+                              ),
+                            ),
+                    ),
+                  ),
                 ] else ...[
                   IconButton(
                     tooltip: l.timelineScreenClearSelection,
@@ -302,9 +346,13 @@ class TimelineGrid extends StatelessWidget {
     required this.onToggle,
     required this.onOpen,
     this.header,
+    this.onRefresh,
   });
 
   final Widget? header;
+
+  /// Also asked when the grid is pulled down, beside reloading the photos.
+  final Future<void> Function()? onRefresh;
   final TimelineStore store;
   final Session session;
   final Set<String> selected;
@@ -323,7 +371,12 @@ class TimelineGrid extends StatelessWidget {
         final width = constraints.maxWidth - side * 2;
         return RefreshIndicator(
           color: Palette.gold,
-          onRefresh: () => store.refresh(reloadLoaded: true),
+          onRefresh: () async {
+            await Future.wait([
+              store.refresh(reloadLoaded: true),
+              ?onRefresh?.call(),
+            ]);
+          },
           child: CustomScrollView(
             // Keeps nearby months loaded, and the scroll steady when returning.
             key: PageStorageKey(store),
@@ -344,7 +397,7 @@ class TimelineGrid extends StatelessWidget {
                     onOpen: onOpen,
                   ),
                 ),
-              const SliverToBoxAdapter(child: SizedBox(height: 90)),
+              const SliverToBoxAdapter(child: SizedBox(height: 120)),
             ],
           ),
         );
@@ -391,11 +444,16 @@ class _MonthSliver extends ConsumerWidget {
             );
           }
           return SizedBox(
-            height: estimateMonthHeight(month.count, width, settings.perRow),
+            height: estimateMonthHeight(
+              month.count,
+              width,
+              settings.perRow,
+              true,
+            ),
             child: Align(
               alignment: Alignment.topLeft,
               child: Padding(
-                padding: const EdgeInsets.only(top: 22),
+                padding: const EdgeInsets.only(top: 26, left: 6),
                 child: month.failed
                     ? TextButton(
                         onPressed: () => store.load(month),
@@ -403,10 +461,7 @@ class _MonthSliver extends ConsumerWidget {
                           l.timelineScreenMonthFailed(formatMonth(month.month)),
                         ),
                       )
-                    : Text(
-                        formatMonth(month.month),
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
+                    : _MonthTitle(formatMonth(month.month), count: month.count),
               ),
             ),
           );
@@ -422,21 +477,31 @@ class _MonthSliver extends ConsumerWidget {
       dayLabel: formatDay,
       perRow: settings.perRow,
       byDay: settings.groupByDay,
+      withMosaic: true,
+      count: month.count,
     );
+    final side = settings.perRow > 0
+        ? (width - gap * (settings.perRow - 1)) / settings.perRow
+        : rowHeightFor(width);
+    final radius = (side * 0.16).clamp(6.0, 18.0);
     final text = Theme.of(context).textTheme;
     return SliverList.builder(
       itemCount: rows.length,
       itemBuilder: (context, index) {
         final row = rows[index];
         return switch (row) {
-          HeaderRow(:final label, :final isMonth) => SizedBox(
+          HeaderRow(:final label, :final isMonth, :final count) => SizedBox(
             height: row.height,
             child: Align(
               alignment: Alignment.bottomLeft,
               child: Padding(
-                padding: EdgeInsets.only(bottom: isMonth ? 12 : 8),
+                padding: EdgeInsets.only(
+                  bottom: isMonth ? 12 : 6,
+                  left: 6,
+                  right: isMonth ? 6 : 0,
+                ),
                 child: isMonth
-                    ? _MonthTitle(label)
+                    ? _MonthTitle(label, count: count)
                     : Row(
                         children: [
                           Expanded(
@@ -445,7 +510,7 @@ class _MonthSliver extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: text.bodyMedium?.copyWith(
-                                color: Palette.ink,
+                                color: Palette.haze,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -456,8 +521,8 @@ class _MonthSliver extends ConsumerWidget {
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 28,
+                                minWidth: 44,
+                                minHeight: 34,
                               ),
                               iconSize: 18,
                               icon: Icon(
@@ -485,6 +550,7 @@ class _MonthSliver extends ConsumerWidget {
                     _TileView(
                       tile: tiles[i],
                       height: row.height,
+                      radius: radius,
                       session: session,
                       isSelected: selected.contains(tiles[i].item.id),
                       selecting: selected.isNotEmpty,
@@ -492,6 +558,31 @@ class _MonthSliver extends ConsumerWidget {
                       onOpen: onOpen,
                     ),
                   ],
+                ],
+              ),
+            ),
+          ),
+          BlockRow(:final tiles) => Padding(
+            padding: const EdgeInsets.only(bottom: gap),
+            child: SizedBox(
+              height: row.height,
+              child: Stack(
+                children: [
+                  for (final tile in tiles)
+                    Positioned(
+                      left: tile.left,
+                      top: tile.top,
+                      child: _TileView(
+                        tile: tile,
+                        height: tile.height,
+                        radius: tile.height > side ? 22 : radius,
+                        session: session,
+                        isSelected: selected.contains(tile.item.id),
+                        selecting: selected.isNotEmpty,
+                        onToggle: onToggle,
+                        onOpen: onOpen,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -506,6 +597,7 @@ class _TileView extends StatelessWidget {
   const _TileView({
     required this.tile,
     required this.height,
+    this.radius = 18,
     required this.session,
     required this.isSelected,
     required this.selecting,
@@ -515,6 +607,7 @@ class _TileView extends StatelessWidget {
 
   final Tile tile;
   final double height;
+  final double radius;
   final Session session;
   final bool isSelected;
   final bool selecting;
@@ -536,16 +629,22 @@ class _TileView extends StatelessWidget {
         width: tile.width,
         height: height,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: BorderRadius.circular(radius),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ColoredBox(color: Palette.bg3),
+              ColoredBox(
+                color: Palette.light
+                    ? const Color(0x1428181A)
+                    : const Color(0x14FFFFFF),
+              ),
               AnimatedPadding(
                 duration: const Duration(milliseconds: 120),
                 padding: EdgeInsets.all(isSelected ? 8 : 0),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(isSelected ? 3 : 0),
+                  borderRadius: BorderRadius.circular(
+                    isSelected ? radius * 0.6 : 0,
+                  ),
                   child: AssetPicture(
                     session: session,
                     id: item.id,
@@ -559,15 +658,25 @@ class _TileView extends StatelessWidget {
                   ),
                 ),
               ),
-              if (item.kind == TimelineItemKindEnum.video)
-                const Positioned(
-                  right: 5,
-                  bottom: 5,
-                  child: Icon(
-                    Icons.play_circle_fill,
-                    size: 20,
-                    color: Colors.white,
+              // A hairline keeps light photos apart from a light ground.
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    border: Border.all(
+                      width: 0.5,
+                      color: Palette.light
+                          ? const Color(0x14000000)
+                          : const Color(0x1FFFFFFF),
+                    ),
                   ),
+                ),
+              ),
+              if (item.kind == TimelineItemKindEnum.video)
+                Positioned(
+                  right: 7,
+                  bottom: 7,
+                  child: _VideoBadge(durationMs: item.durationMs),
                 ),
               if (item.stackSize != null)
                 Positioned(
@@ -629,7 +738,13 @@ class _TileView extends StatelessWidget {
                 Positioned(
                   left: 5,
                   bottom: 5,
-                  child: Icon(Icons.star, size: 18, color: Palette.gold),
+                  // White with a soft shadow: it sits on the photo, whatever its colours.
+                  child: const Icon(
+                    Icons.star_rounded,
+                    size: 19,
+                    color: Colors.white,
+                    shadows: [Shadow(color: Color(0x99000000), blurRadius: 4)],
+                  ),
                 ),
               if (isSelected)
                 Positioned(
@@ -649,31 +764,88 @@ class _TileView extends StatelessWidget {
   }
 }
 
-/// The month as the library's title: its name as a title, its year quieter beside it.
+/// A video's length on its tile, on a dark pill that reads over any photo.
+class _VideoBadge extends StatelessWidget {
+  const _VideoBadge({required this.durationMs});
+
+  final int? durationMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = durationMs;
+    return Container(
+      height: 22,
+      padding: EdgeInsets.fromLTRB(5, 0, ms == null ? 5 : 8, 0),
+      decoration: BoxDecoration(
+        color: const Color(0x8C000000),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.play_arrow_rounded, size: 15, color: Colors.white),
+          if (ms != null) ...[
+            const SizedBox(width: 1),
+            Text(
+              formatDuration(ms),
+              style: const TextStyle(
+                fontFamily: 'Inter Tight',
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The month as the library's title: its name in the serif, the year quieter beside it, and how
+/// many items it holds on the right.
 class _MonthTitle extends StatelessWidget {
-  const _MonthTitle(this.label);
+  const _MonthTitle(this.label, {this.count});
 
   final String label;
+  final int? count;
 
   @override
   Widget build(BuildContext context) {
     final cut = label.lastIndexOf(' ');
     final name = cut > 0 ? label.substring(0, cut) : label;
     final year = cut > 0 ? label.substring(cut + 1) : '';
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: name),
-          if (year.isNotEmpty)
+    final quiet = TextStyle(
+      fontFamily: 'Inter Tight',
+      fontSize: 17,
+      fontWeight: FontWeight.w500,
+      letterSpacing: 0,
+      color: Palette.haze,
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(
+          child: Text.rich(
             TextSpan(
-              text: ' $year',
-              style: TextStyle(color: Palette.dim),
+              children: [
+                TextSpan(text: name),
+                if (year.isNotEmpty) TextSpan(text: '  $year', style: quiet),
+              ],
             ),
-        ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: displayTitle(32),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: sceneSerif(38),
+          ),
+        ),
+        if (count != null)
+          Text(
+            l.storiesStripItems(count!),
+            style: quiet.copyWith(fontSize: 13),
+          ),
+      ],
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mediarr_api/api.dart';
 
 import '../l10n/l10n.dart';
+import '../scene/scene.dart';
 import '../services/account_preferences.dart';
 import '../services/session.dart';
 import 'asset_picture.dart';
@@ -62,12 +63,13 @@ class _StoriesStripState extends ConsumerState<StoriesStrip> {
     final now = DateTime.now();
     final thisYear = now.year;
     return SizedBox(
-      height: 172,
+      height: 248 + 18 + 4,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+        clipBehavior: Clip.none,
         itemCount: _memories.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           final memory = _memories[index];
           final count = memory.items.length;
@@ -97,13 +99,16 @@ class _StoriesStripState extends ConsumerState<StoriesStrip> {
                   ),
                 ),
               ),
+              // The first memory is the largest, as the screen's lead.
               child: SizedBox(
-                width: 112,
+                width: index == 0 ? 186 : 150,
                 child: StoryTile(
                   session: widget.session,
                   memory: memory,
                   title: storyLabel(memory, thisYear),
                   subtitle: l.storiesStripItems(count),
+                  titleSize: index == 0 ? 27 : 23,
+                  pictureWidth: index == 0 ? 186 : 150,
                 ),
               ),
             ),
@@ -114,7 +119,7 @@ class _StoriesStripState extends ConsumerState<StoriesStrip> {
   }
 }
 
-/// A memory as a tall card: its first picture, a shade at the foot and the words on it.
+/// A memory as a tall card: its first picture, a shade at the foot and its title in the serif.
 class StoryTile extends StatelessWidget {
   const StoryTile({
     super.key,
@@ -122,65 +127,32 @@ class StoryTile extends StatelessWidget {
     required this.memory,
     required this.title,
     required this.subtitle,
+    this.titleSize = 23,
+    this.pictureWidth = 186,
   });
 
   final Session session;
   final Memory memory;
   final String title;
   final String subtitle;
+  final double titleSize;
+
+  /// The width the picture is shown at, so it is decoded no larger.
+  final double pictureWidth;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(14),
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        AssetPicture(
-          session: session,
-          id: memory.items.first.id,
-          fit: BoxFit.cover,
-          error: const SizedBox.shrink(),
-        ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment(0, 0.1),
-              end: Alignment.bottomCenter,
-              colors: [Colors.transparent, Color(0xB8000000)],
-            ),
-          ),
-        ),
-        Positioned(
-          left: 10,
-          right: 10,
-          bottom: 9,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                maxLines: 2,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  height: 1.2,
-                ),
-              ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xD1FFFFFF),
-                  fontSize: 11.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+  Widget build(BuildContext context) => PhotoCard(
+    radius: 28,
+    titleSize: titleSize,
+    title: title,
+    subtitle: subtitle,
+    picture: AssetPicture(
+      session: session,
+      id: memory.items.first.id,
+      fit: BoxFit.cover,
+      memCacheWidth: (pictureWidth * MediaQuery.devicePixelRatioOf(context))
+          .round(),
+      error: const SizedBox.shrink(),
     ),
   );
 }

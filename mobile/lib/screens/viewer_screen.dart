@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import '../motion.dart';
 
@@ -13,6 +14,7 @@ import '../services/session.dart';
 import '../services/trash.dart';
 import '../services/settings.dart';
 import '../services/timeline.dart';
+import '../scene/scene.dart';
 import '../theme.dart';
 import 'share_sheet.dart';
 import '../timeline/layout.dart';
@@ -211,6 +213,75 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     }
   }
 
+  /// Details of the photos looked at, read once each.
+  final _details = <String, Future<AssetDetail?>>{};
+
+  Future<AssetDetail?> _detailOf(Session session, String id) => _details
+      .putIfAbsent(id, () => session.detail(id).catchError((Object _) => null));
+
+  Future<void> _slideshow(
+    TimelineStore store,
+    Session session,
+    TimelineItem current,
+  ) async {
+    final navigator = Navigator.of(context);
+    final items = await store.playlist(current.id);
+    if (!mounted) return;
+    final last = await navigator.push<String>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => SlideshowScreen(
+          session: session,
+          items: items,
+          startId: current.id,
+        ),
+      ),
+    );
+    // Back where the slideshow stopped.
+    final at = store.loadedItems.indexWhere((item) => item.id == last);
+    if (at >= 0 && mounted) _pages.jumpToPage(at);
+  }
+
+  Future<void> _edit(
+    TimelineStore store,
+    Session session,
+    TimelineItem current,
+  ) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PhotoEditorScreen(session: session, id: current.id),
+      ),
+    );
+    if (changed != true) return;
+    await store.refresh(reloadLoaded: true);
+    if (mounted) setState(() => _revision++);
+  }
+
+  Future<void> _rate(Session session, String id, int stars) async {
+    try {
+      await session.api.setAssetFacts(id, AssetFacts(rating: stars));
+      if (mounted) setState(() => _details.remove(id));
+    } on ApiException catch (cause) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l.viewerScreenNotSaved(cause.message ?? ''))),
+        );
+      }
+    }
+  }
+
+  void _go(int page) {
+    if (motionOff(context)) {
+      _pages.jumpToPage(page);
+    } else {
+      _pages.animateToPage(
+        page,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   Widget _page(TimelineStore store, Session? session) {
     final settings = ref.read(settingsProvider);
     final items = store.loadedItems;
@@ -226,236 +297,288 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         current.isShared != true;
     // Turning a panorama uses the same drags as moving to the next photo and closing.
     final turning = current.isPanorama == true && !_flat;
+    final onTv = ref.watch(tvProvider).device != null;
+    final quick = motionOff(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 260);
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      extendBodyBehindAppBar: true,
-      appBar: _Hideable(
-        shown: _chrome,
-        child: AppBar(
-          backgroundColor: Colors.black38,
-          foregroundColor: Colors.white,
-          actions: fitActions(context, [
-            if (mine && current.stackSize != null)
-              ViewerAction(
-                priority: 9,
-                tooltip: l.viewerScreenStackShots,
-                icon: const Icon(Icons.burst_mode),
-                onPressed: () => showStackSheet(
-                  context,
-                  session,
-                  current.id,
-                  () => store.refresh(reloadLoaded: true),
-                ),
-              ),
-            ViewerAction(
-              priority: 3,
-              tooltip: l.viewerScreenSlideshow,
-              icon: const Icon(Icons.slideshow_outlined),
-              onPressed: () async {
-                final navigator = Navigator.of(context);
-                final items = await store.playlist(current.id);
-                if (!mounted) return;
-                final last = await navigator.push<String>(
-                  MaterialPageRoute(
-                    fullscreenDialog: true,
-                    builder: (_) => SlideshowScreen(
-                      session: session,
-                      items: items,
-                      startId: current.id,
-                    ),
-                  ),
-                );
-                // Back where the slideshow stopped.
-                final at = store.loadedItems.indexWhere(
-                  (item) => item.id == last,
-                );
-                if (at >= 0 && mounted) _pages.jumpToPage(at);
-              },
-            ),
-            if (current.isPanorama == true)
-              ViewerAction(
-                priority: 2,
-                tooltip: _flat ? l.viewerScreen360View : l.viewerScreenFlatView,
-                selected: !_flat,
-                icon: const Icon(Icons.threesixty),
-                onPressed: () => setState(() => _flat = !_flat),
-              ),
-            if (current.isLive == true)
-              ViewerAction(
-                priority: 7,
-                tooltip: l.viewerScreenPlayLive,
-                icon: const Icon(Icons.motion_photos_on_outlined),
-                onPressed: () => _playLive(session, current),
-              ),
-            if (widget.albumId != null)
-              ViewerAction(
-                priority: 8,
-                tooltip: l.viewerScreenCommentsAndHearts,
-                icon: const Icon(Icons.favorite_border),
-                onPressed: () => showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  builder: (_) => ActivitySheet(
-                    session: session,
-                    albumId: widget.albumId!,
-                    assetId: current.id,
-                  ),
-                ),
-              ),
-            if (mine)
-              ViewerAction(
-                priority: 4,
-                tooltip: l.viewerScreenFavorite,
-                icon: Pulse(
-                  on: current.isFavorite,
-                  child: Icon(
-                    current.isFavorite ? Icons.star : Icons.star_border,
-                    color: current.isFavorite ? Palette.gold : Colors.white,
-                  ),
-                ),
-                onPressed: () => _favorite(current),
-              ),
-            if (mine && current.kind == TimelineItemKindEnum.photo)
-              ViewerAction(
-                priority: 10,
-                tooltip: l.viewerScreenEdit,
-                icon: const Icon(Icons.tune),
-                onPressed: () async {
-                  final changed = await Navigator.of(context).push<bool>(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          PhotoEditorScreen(session: session, id: current.id),
-                    ),
-                  );
-                  if (changed != true) return;
-                  await store.refresh(reloadLoaded: true);
-                  if (mounted) setState(() => _revision++);
-                },
-              ),
-            if (castable(session))
-              ViewerAction(
-                priority: 6,
-                tooltip: l.viewerScreenPlayOnTv,
-                selected: ref.watch(tvProvider).device != null,
-                icon: Icon(
-                  ref.watch(tvProvider).device != null
-                      ? Icons.cast_connected
-                      : Icons.cast,
-                ),
-                onPressed: () => showTvSheet(
-                  context,
-                  session,
-                  TvAsset(
-                    current.id,
-                    video: current.kind == TimelineItemKindEnum.video,
-                  ),
-                ),
-              ),
-            ViewerAction(
-              priority: 0,
-              tooltip: l.viewerScreenShare,
-              icon: Icon(
-                Platform.isIOS ? Icons.ios_share : Icons.share_outlined,
-              ),
-              onPressed: () => shareAssets(context, ref, session, [current.id]),
-            ),
-            ViewerAction(
-              priority: 4,
-              tooltip: l.shareSheetSaveToPhone,
-              icon: const Icon(Icons.download_outlined),
-              onPressed: () =>
-                  saveAssetsToPhone(context, session, [current.id]),
-            ),
-            ViewerAction(
-              priority: 1,
-              tooltip: l.viewerScreenDetails,
-              icon: const Icon(Icons.info_outline),
-              onPressed: () => _info(session, current),
-            ),
-            if (mine)
-              ViewerAction(
-                priority: 5,
-                tooltip: l.viewerScreenDelete,
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _delete(current),
-              ),
-          ]),
+    // The few that are needed now and then sit at the top; the rest in its menu.
+    final top = [
+      if (mine && current.stackSize != null)
+        ViewerAction(
+          priority: 9,
+          tooltip: l.viewerScreenStackShots,
+          icon: const Icon(Icons.burst_mode),
+          onPressed: () => showStackSheet(
+            context,
+            session,
+            current.id,
+            () => store.refresh(reloadLoaded: true),
+          ),
         ),
+      ViewerAction(
+        priority: 3,
+        tooltip: l.viewerScreenSlideshow,
+        icon: const Icon(Icons.slideshow_outlined),
+        onPressed: () => _slideshow(store, session, current),
       ),
-      bottomNavigationBar: const TvBar(),
-      body: DragToDismiss(
-        enabled: !_zoomed && !turning,
-        onDismiss: () => Navigator.of(context).maybePop(),
-        child: GestureDetector(
-          onTapUp: turning
-              ? null
-              : (details) =>
-                    _tap(details, navigate: settings.tapToNavigate && !_zoomed),
-          child: PageView.builder(
-            controller: _pages,
-            physics: _zoomed || turning
-                ? const NeverScrollableScrollPhysics()
-                : null,
-            itemCount: items.length,
-            onPageChanged: (value) {
-              setState(() {
-                _index = value;
-                _zoomed = false;
-                _flat = false;
-              });
-              // The TV follows the photo on the phone.
-              final shown = items[value];
-              ref
-                  .read(tvProvider.notifier)
-                  .follow(
-                    TvAsset(
-                      shown.id,
-                      video: shown.kind == TimelineItemKindEnum.video,
-                    ),
-                  );
-              // Moving towards the end of what is loaded fetches the next month.
-              if (value >= items.length - 3) {
-                final months = store.months ?? const <TimelineMonth>[];
-                for (final month in months) {
-                  if (month.items == null) {
-                    store.load(month);
-                    break;
-                  }
+      if (current.isPanorama == true)
+        ViewerAction(
+          priority: 2,
+          tooltip: _flat ? l.viewerScreen360View : l.viewerScreenFlatView,
+          selected: !_flat,
+          icon: const Icon(Icons.threesixty),
+          onPressed: () => setState(() => _flat = !_flat),
+        ),
+      if (current.isLive == true)
+        ViewerAction(
+          priority: 7,
+          tooltip: l.viewerScreenPlayLive,
+          icon: const Icon(Icons.motion_photos_on_outlined),
+          onPressed: () => _playLive(session, current),
+        ),
+      if (castable(session))
+        ViewerAction(
+          priority: 6,
+          tooltip: l.viewerScreenPlayOnTv,
+          selected: onTv,
+          icon: Icon(onTv ? Icons.cast_connected : Icons.cast),
+          onPressed: () => showTvSheet(
+            context,
+            session,
+            TvAsset(
+              current.id,
+              video: current.kind == TimelineItemKindEnum.video,
+            ),
+          ),
+        ),
+      ViewerAction(
+        priority: 1,
+        tooltip: l.viewerScreenDetails,
+        icon: const Icon(Icons.info_outline),
+        onPressed: () => _info(session, current),
+      ),
+    ];
+    // What is done to a photo most often, as large buttons in the panel under it.
+    final actions = [
+      _PanelAction(
+        tooltip: l.viewerScreenShare,
+        label: l.viewerScreenShare,
+        icon: Icon(Platform.isIOS ? Icons.ios_share : Icons.share_outlined),
+        onPressed: () => shareAssets(context, ref, session, [current.id]),
+      ),
+      if (mine)
+        _PanelAction(
+          tooltip: l.viewerScreenFavorite,
+          label: l.viewerScreenFavorite,
+          on: current.isFavorite,
+          icon: Pulse(
+            on: current.isFavorite,
+            child: Icon(
+              current.isFavorite
+                  ? Icons.star_rounded
+                  : Icons.star_outline_rounded,
+            ),
+          ),
+          onPressed: () => _favorite(current),
+        ),
+      if (widget.albumId != null)
+        _PanelAction(
+          tooltip: l.viewerScreenCommentsAndHearts,
+          label: l.viewerScreenHearts,
+          icon: const Icon(Icons.favorite_border),
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            builder: (_) => ActivitySheet(
+              session: session,
+              albumId: widget.albumId!,
+              assetId: current.id,
+            ),
+          ),
+        ),
+      _PanelAction(
+        tooltip: l.shareSheetSaveToPhone,
+        label: l.viewerScreenSaveShort,
+        icon: const Icon(Icons.download_outlined),
+        onPressed: () => saveAssetsToPhone(context, session, [current.id]),
+      ),
+      if (mine && current.kind == TimelineItemKindEnum.photo)
+        _PanelAction(
+          tooltip: l.viewerScreenEdit,
+          label: l.viewerScreenEdit,
+          icon: const Icon(Icons.tune),
+          onPressed: () => _edit(store, session, current),
+        ),
+      if (mine)
+        _PanelAction(
+          tooltip: l.viewerScreenDelete,
+          label: l.viewerScreenDelete,
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () => _delete(current),
+        ),
+    ];
+
+    final pager = DragToDismiss(
+      enabled: !_zoomed && !turning,
+      onDismiss: () => Navigator.of(context).maybePop(),
+      child: GestureDetector(
+        onTapUp: turning
+            ? null
+            : (details) =>
+                  _tap(details, navigate: settings.tapToNavigate && !_zoomed),
+        child: PageView.builder(
+          controller: _pages,
+          physics: _zoomed || turning
+              ? const NeverScrollableScrollPhysics()
+              : null,
+          itemCount: items.length,
+          onPageChanged: (value) {
+            setState(() {
+              _index = value;
+              _zoomed = false;
+              _flat = false;
+            });
+            // The TV follows the photo on the phone.
+            final shown = items[value];
+            ref
+                .read(tvProvider.notifier)
+                .follow(
+                  TvAsset(
+                    shown.id,
+                    video: shown.kind == TimelineItemKindEnum.video,
+                  ),
+                );
+            // Moving towards the end of what is loaded fetches the next month.
+            if (value >= items.length - 3) {
+              final months = store.months ?? const <TimelineMonth>[];
+              for (final month in months) {
+                if (month.items == null) {
+                  store.load(month);
+                  break;
                 }
               }
-            },
-            itemBuilder: (context, page) {
-              final item = items[page];
-              if (item.kind == TimelineItemKindEnum.video) {
-                return _VideoPage(
+            }
+          },
+          itemBuilder: (context, page) {
+            final item = items[page];
+            final frame = _chrome ? 30.0 : 0.0;
+            Widget framed(Widget child) => AnimatedPadding(
+              duration: quick,
+              curve: Curves.easeOutCubic,
+              padding: _chrome
+                  ? const EdgeInsets.symmetric(horizontal: 14, vertical: 4)
+                  : EdgeInsets.zero,
+              child: child,
+            );
+            if (item.kind == TimelineItemKindEnum.video) {
+              return framed(
+                _VideoPage(
                   key: ValueKey(item.id),
                   session: session,
                   id: item.id,
+                  ratio: item.ratio,
+                  radius: frame,
                   active: page == index,
                   autoPlay: settings.autoPlay,
                   loop: settings.loopVideos,
                   forceOriginal: settings.forceOriginalVideo,
-                );
-              }
-              if (item.isPanorama == true && !_flat && page == index) {
-                return PanoramaView(
-                  key: ValueKey('pano-${item.id}'),
-                  url: session.fullPhotoUrl(item.id),
-                  headers: session.headers,
-                );
-              }
-              return _PhotoPage(
+                ),
+              );
+            }
+            if (item.isPanorama == true && !_flat && page == index) {
+              return framed(
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(frame),
+                  child: PanoramaView(
+                    key: ValueKey('pano-${item.id}'),
+                    url: session.fullPhotoUrl(item.id),
+                    headers: session.headers,
+                  ),
+                ),
+              );
+            }
+            return framed(
+              _PhotoPage(
                 key: ValueKey('${item.id}-$_revision'),
                 session: session,
                 id: item.id,
+                ratio: item.ratio,
+                radius: frame,
                 version: previewVersion(item.blurhash),
                 full: settings.loadOriginal,
                 onZoom: (zoomed) {
                   if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
                 },
-              );
-            },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    return SceneLookBuilder(
+      session: session,
+      assetId: current.id,
+      version: previewVersion(current.blurhash),
+      builder: (context, look) => SceneAccent(
+        colors: look?.colors ?? SceneAccent.fallback,
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          bottomNavigationBar: const TvBar(),
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Shown alone, the photo is on black: colours around it must not change it.
+              AnimatedOpacity(
+                opacity: _chrome ? 1 : 0,
+                duration: quick,
+                child: SceneBackdrop(look: look, viewer: true),
+              ),
+              Column(
+                children: [
+                  _Fold(
+                    shown: _chrome,
+                    duration: quick,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: MediaQuery.viewPaddingOf(context).top + 2,
+                      ),
+                      child: Column(
+                        children: [
+                          _TopRow(actions: top),
+                          _Title(
+                            item: current,
+                            detail: _detailOf(session, current.id),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(child: pager),
+                  _Fold(
+                    shown: _chrome,
+                    duration: quick,
+                    child: _Filmstrip(
+                      session: session,
+                      items: items,
+                      index: index,
+                      onTap: _go,
+                    ),
+                  ),
+                  _Fold(
+                    shown: _chrome,
+                    duration: quick,
+                    child: _Panel(
+                      actions: actions,
+                      detail: _detailOf(session, current.id),
+                      onDetails: () => _info(session, current),
+                      onRate: (stars) => _rate(session, current.id, stars),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -463,26 +586,545 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 }
 
-/// The viewer's top bar, which fades away while the photo is shown alone.
-class _Hideable extends StatelessWidget implements PreferredSizeWidget {
-  const _Hideable({required this.shown, required this.child});
+/// Folds a part of the viewer away while the photo is shown alone.
+class _Fold extends StatelessWidget {
+  const _Fold({
+    required this.shown,
+    required this.duration,
+    required this.child,
+  });
 
   final bool shown;
-  final PreferredSizeWidget child;
-
-  @override
-  Size get preferredSize => child.preferredSize;
+  final Duration duration;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
     ignoring: !shown,
-    child: AnimatedOpacity(
-      opacity: shown ? 1 : 0,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-      child: child,
+    child: ClipRect(
+      child: AnimatedAlign(
+        alignment: Alignment.topCenter,
+        heightFactor: shown ? 1 : 0,
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: duration,
+          child: child,
+        ),
+      ),
     ),
   );
+}
+
+/// Back on the left; on the right the actions needed now and then, up to three, and a menu.
+class _TopRow extends StatelessWidget {
+  const _TopRow({required this.actions});
+
+  final List<ViewerAction> actions;
+
+  static const _shown = 3;
+
+  @override
+  Widget build(BuildContext context) {
+    final keep =
+        (actions.toList()..sort((a, b) => a.priority.compareTo(b.priority)))
+            .take(actions.length > _shown + 1 ? _shown : _shown + 1)
+            .toSet();
+    final shown = actions.where(keep.contains).toList();
+    final hidden = actions.where((action) => !keep.contains(action)).toList();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Row(
+        children: [
+          GlassCircle(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            icon: Icon(
+              Platform.isIOS ? Icons.arrow_back_ios_new : Icons.arrow_back,
+            ),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          const Spacer(),
+          for (final action in shown) ...[
+            const SizedBox(width: 8),
+            GlassCircle(
+              tooltip: action.tooltip,
+              selected: action.selected ?? false,
+              icon: action.icon,
+              onPressed: action.onPressed,
+            ),
+          ],
+          if (hidden.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            PopupMenuButton<ViewerAction>(
+              tooltip: l.viewerScreenMore,
+              onSelected: (action) => action.onPressed(),
+              itemBuilder: (_) => [
+                for (final action in hidden)
+                  PopupMenuItem(
+                    value: action,
+                    child: Row(
+                      children: [
+                        IconTheme(
+                          data: IconThemeData(color: Palette.ink),
+                          child: action.icon,
+                        ),
+                        const SizedBox(width: 12),
+                        Flexible(child: Text(action.tooltip)),
+                      ],
+                    ),
+                  ),
+              ],
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: glassFill,
+                  border: Border.all(color: glassEdge, width: 0.5),
+                ),
+                child: Icon(Icons.more_horiz, size: 22, color: Palette.ink),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Where and when, over the photo: the place in the serif when it is known, else the day.
+class _Title extends StatelessWidget {
+  const _Title({required this.item, required this.detail});
+
+  final TimelineItem item;
+  final Future<AssetDetail?> detail;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 14, 24, 14),
+    child: FutureBuilder<AssetDetail?>(
+      future: detail,
+      builder: (context, snapshot) {
+        final loading = snapshot.connectionState != ConnectionState.done;
+        final place = snapshot.data?.city;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 38,
+              child: loading
+                  ? const Center(
+                      child: SizedBox(
+                        width: 150,
+                        child: SkeletonLine(height: 24),
+                      ),
+                    )
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        place ?? formatDay(item.localAt),
+                        maxLines: 1,
+                        style: sceneSerif(34),
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              formatDateTime(item.localAt),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'Inter Tight',
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Palette.haze,
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// The photos either side of this one, small, to move to with a tap.
+class _Filmstrip extends StatelessWidget {
+  const _Filmstrip({
+    required this.session,
+    required this.items,
+    required this.index,
+    required this.onTap,
+  });
+
+  final Session session;
+  final List<TimelineItem> items;
+  final int index;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final from = math.max(0, index - 3);
+    final to = math.min(items.length - 1, index + 3);
+    final pixels = (60 * MediaQuery.devicePixelRatioOf(context)).round();
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: 82,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = from; i <= to; i++)
+              GestureDetector(
+                onTap: () => onTap(i),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Opacity(
+                    opacity: i == index ? 1 : 0.7,
+                    child: Container(
+                      key: ValueKey('strip ${items[i].id}'),
+                      width: i == index ? 50 : 34,
+                      height: i == index ? 58 : 46,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: Palette.bg3,
+                        borderRadius: BorderRadius.circular(
+                          i == index ? 15 : 12,
+                        ),
+                        border: i == index
+                            ? Border.all(color: Palette.ink, width: 2)
+                            : null,
+                      ),
+                      child: AssetPicture(
+                        session: session,
+                        id: items[i].id,
+                        memCacheWidth: pixels,
+                        fit: BoxFit.cover,
+                        error: const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the panel's large buttons.
+class _PanelAction {
+  const _PanelAction({
+    required this.tooltip,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.on = false,
+  });
+
+  final String tooltip;
+  final String label;
+  final Widget icon;
+  final VoidCallback onPressed;
+  final bool on;
+}
+
+/// The panel under the photo: what can be done to it, its stars and place, who is in it and the
+/// file's own data. Its handle opens every detail.
+class _Panel extends StatelessWidget {
+  const _Panel({
+    required this.actions,
+    required this.detail,
+    required this.onDetails,
+    required this.onRate,
+  });
+
+  final List<_PanelAction> actions;
+  final Future<AssetDetail?> detail;
+  final VoidCallback onDetails;
+  final ValueChanged<int> onRate;
+
+  @override
+  Widget build(BuildContext context) {
+    final scene = SceneAccent.of(context);
+    final light = Palette.light;
+    final ground = light
+        ? const Color(0xC7FFFFFF)
+        : Color.lerp(
+            const Color(0xFF2E1D20),
+            scene.deep,
+            0.4,
+          )!.withValues(alpha: 0.8);
+    final quiet = light ? const Color(0xB828181A) : const Color(0xD1FFF0E8);
+    final tile = light ? const Color(0x0F28181A) : const Color(0x1AFFFFFF);
+    final edge = light ? const Color(0x1428181A) : const Color(0x24FFFFFF);
+    final bottom = MediaQuery.viewPaddingOf(context).bottom;
+    return Container(
+      width: double.infinity,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.42 + bottom,
+      ),
+      decoration: BoxDecoration(
+        color: ground,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(34)),
+        border: Border(top: BorderSide(color: edge, width: 0.5)),
+      ),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 14 + bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              label: l.viewerScreenDetails,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onDetails,
+                onVerticalDragEnd: (details) {
+                  if ((details.primaryVelocity ?? 0) < -200) onDetails();
+                },
+                child: SizedBox(
+                  height: 29,
+                  child: Center(
+                    child: Container(
+                      width: 38,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: quiet.withValues(alpha: 0.42),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final action in actions)
+                  Expanded(
+                    child: Tooltip(
+                      message: action.tooltip,
+                      child: Semantics(
+                        button: true,
+                        selected: action.on,
+                        label: action.tooltip,
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: action.onPressed,
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: action.on ? scene.accent : tile,
+                                  borderRadius: BorderRadius.circular(17),
+                                  border: action.on
+                                      ? null
+                                      : Border.all(color: edge, width: 0.5),
+                                ),
+                                child: IconTheme(
+                                  data: IconThemeData(
+                                    size: 22,
+                                    color: action.on ? scene.deep : Palette.ink,
+                                  ),
+                                  child: action.icon,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                action.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'Inter Tight',
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: quiet,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Divider(height: 0.5, thickness: 0.5, color: edge),
+            ),
+            FutureBuilder<AssetDetail?>(
+              future: detail,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonLine(widthFactor: 0.7, height: 14),
+                      SizedBox(height: 10),
+                      SkeletonLine(widthFactor: 0.5, height: 12),
+                    ],
+                  );
+                }
+                final detail = snapshot.data;
+                if (detail == null) return const SizedBox.shrink();
+                return _PanelFacts(
+                  detail: detail,
+                  onRate: onRate,
+                  quiet: quiet,
+                  tile: tile,
+                  edge: edge,
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PanelFacts extends StatelessWidget {
+  const _PanelFacts({
+    required this.detail,
+    required this.onRate,
+    required this.quiet,
+    required this.tile,
+    required this.edge,
+  });
+
+  final AssetDetail detail;
+  final ValueChanged<int> onRate;
+  final Color quiet;
+  final Color tile;
+  final Color edge;
+
+  static String _exposure(String value) {
+    final seconds = double.tryParse(value);
+    return seconds != null && seconds > 0 && seconds < 1
+        ? '1/${(1 / seconds).round()}'
+        : value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scene = SceneAccent.of(context);
+    final place = [
+      detail.city,
+      detail.country ?? detail.state,
+    ].whereType<String>().where((part) => part.isNotEmpty).join(', ');
+    final file = [
+      detail.originalName,
+      if (detail.width != null && detail.height != null)
+        '${detail.width}×${detail.height}',
+      formatBytes(detail.sizeBytes),
+    ].join(' · ');
+    final camera = [
+      if (detail.fNumber != null) 'f/${detail.fNumber}',
+      if (detail.exposureTime != null) '${_exposure(detail.exposureTime!)} s',
+      if (detail.iso != null) 'ISO ${detail.iso}',
+      if (detail.focalLength != null) '${detail.focalLength} mm',
+    ].join(' · ');
+    final people = [
+      for (final person in detail.people)
+        if (person.name.isNotEmpty) person.name,
+    ].take(3).toList();
+    final tags = detail.tags.take(3).toList();
+    final quietText = TextStyle(
+      fontFamily: 'Inter Tight',
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+      color: quiet,
+    );
+    Widget chip(IconData icon, String label) => Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: tile,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: edge, width: 0.5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Palette.ink),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'Inter Tight',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Palette.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (detail.isOwner == true || place.isNotEmpty)
+          Row(
+            children: [
+              if (detail.isOwner == true)
+                RatingRow(
+                  compact: true,
+                  rating: detail.rating ?? 0,
+                  onRate: onRate,
+                  color: Palette.light ? scene.deep : scene.accent,
+                ),
+              const Spacer(),
+              if (place.isNotEmpty)
+                Flexible(
+                  flex: 3,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.place_outlined, size: 15, color: quiet),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          place,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: quietText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        if (people.isNotEmpty || tags.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final name in people) chip(Icons.person_outline, name),
+              for (final tag in tags) chip(Icons.sell_outlined, tag),
+            ],
+          ),
+        ],
+        const SizedBox(height: 14),
+        Text(
+          camera.isEmpty ? file : '$file\n$camera',
+          style: monoData(11.5, color: quiet).copyWith(height: 1.6),
+        ),
+      ],
+    );
+  }
 }
 
 class _PhotoPage extends StatefulWidget {
@@ -490,11 +1132,18 @@ class _PhotoPage extends StatefulWidget {
     super.key,
     required this.session,
     required this.id,
+    required this.ratio,
+    this.radius = 0,
     this.version,
     this.full = false,
     required this.onZoom,
   });
 
+  /// Width over height, from the server, so the card has the photo's shape before it loads.
+  final double ratio;
+
+  /// The card's corners; none while the photo is shown alone.
+  final double radius;
   final String? version;
   final Session session;
   final String id;
@@ -544,16 +1193,20 @@ class _PhotoPageState extends State<_PhotoPage> {
       onInteractionEnd: (_) =>
           widget.onZoom(_transform.value.getMaxScaleOnAxis() > 1.01),
       child: SizedBox.expand(
-        child: AssetPicture(
-          session: widget.session,
-          id: widget.id,
-          version: widget.version,
-          large: true,
-          full: widget.full,
-          fit: BoxFit.contain,
-          error: EmptyMessage(
-            icon: Icons.broken_image_outlined,
-            text: l.viewerScreenPhotoFailed,
+        child: PhotoFrame(
+          ratio: widget.ratio,
+          radius: widget.radius,
+          child: AssetPicture(
+            session: widget.session,
+            id: widget.id,
+            version: widget.version,
+            large: true,
+            full: widget.full,
+            fit: BoxFit.cover,
+            error: EmptyMessage(
+              icon: Icons.broken_image_outlined,
+              text: l.viewerScreenPhotoFailed,
+            ),
           ),
         ),
       ),
@@ -566,6 +1219,8 @@ class _VideoPage extends StatefulWidget {
     super.key,
     required this.session,
     required this.id,
+    this.ratio = 16 / 9,
+    this.radius = 0,
     required this.active,
     this.autoPlay = false,
     this.loop = false,
@@ -574,6 +1229,8 @@ class _VideoPage extends StatefulWidget {
 
   final Session session;
   final String id;
+  final double ratio;
+  final double radius;
   final bool active;
   final bool autoPlay;
   final bool loop;
@@ -676,7 +1333,13 @@ class _VideoPageState extends State<_VideoPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PhotoFrame(
+    ratio: widget.ratio,
+    radius: widget.radius,
+    child: _body(context),
+  );
+
+  Widget _body(BuildContext context) {
     final controller = _controller;
     if (_failed) {
       return EmptyMessage(
@@ -694,7 +1357,7 @@ class _VideoPageState extends State<_VideoPage> {
               session: widget.session,
               id: widget.id,
               large: true,
-              fit: BoxFit.contain,
+              fit: BoxFit.cover,
               error: const SizedBox.shrink(),
             ),
             Center(
@@ -721,7 +1384,8 @@ class _VideoPageState extends State<_VideoPage> {
               child: VideoPlayer(controller),
             ),
           ),
-          SafeArea(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
             child: VideoProgressIndicator(
               controller,
               allowScrubbing: true,
@@ -974,6 +1638,62 @@ class _InfoSheetState extends State<_InfoSheet> {
         ? '1/${(1 / seconds).round()}'
         : value;
   }
+}
+
+/// A photo in the shape it has, as large as fits, with rounded corners while the viewer shows its
+/// panels around it, and a soft shadow under it.
+class PhotoFrame extends StatelessWidget {
+  const PhotoFrame({
+    super.key,
+    required this.ratio,
+    required this.radius,
+    required this.child,
+  });
+
+  final double ratio;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final shape = ratio.isFinite && ratio > 0 ? ratio : 1.0;
+      final fitted = applyBoxFit(
+        BoxFit.contain,
+        Size(shape, 1),
+        constraints.biggest,
+      ).destination;
+      return Center(
+        child: SizedBox.fromSize(
+          size: fitted,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: radius > 0
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x4D280A0A),
+                        blurRadius: 6,
+                        offset: Offset(0, 2),
+                      ),
+                      BoxShadow(
+                        color: Color(0xD91E060A),
+                        blurRadius: 60,
+                        spreadRadius: -24,
+                        offset: Offset(0, 40),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: child,
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Pulling a photo down closes it, as in the phone's own gallery. It listens to the raw pointer

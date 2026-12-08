@@ -18,7 +18,7 @@ class LibraryScreen extends StatelessWidget {
         AppHeader(title: l.libraryScreenTitle),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 110),
+            padding: const EdgeInsets.fromLTRB(0, 10, 0, 120),
             children: [
               OrganizeLinks(
                 leading: [

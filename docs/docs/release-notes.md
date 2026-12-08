@@ -8,6 +8,11 @@ The server and the web come as one version, such as `v0.2.40`. The apps have ver
 
 ## Apps
 
+### app-v0.10.9
+- A new look for the app: dark by default, colours taken from the photo you are looking at, large rounded photo cards, a floating tab bar with its own upload button, and serif titles. Light stays a choice under Appearance.
+- The photo view shows the photo on a soft backdrop, a strip of nearby photos, and Share, Favourite, Save, Edit and Delete one tap away.
+- Android: the back gesture now previews where it goes.
+
 ### app-v0.10.8
 - Upload shows Recents first, newest at the top, and a folder of the phone can be chosen instead.
 

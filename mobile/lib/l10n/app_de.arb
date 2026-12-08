@@ -1491,5 +1491,10 @@
   "appLockReasonOff": "App-Sperre ausschalten",
   "appLockCancel": "Abbrechen",
   "uploadScreenRecents": "Neueste",
-  "uploadScreenChooseFolder": "Ordner wählen"
+  "uploadScreenChooseFolder": "Ordner wählen",
+  "viewerScreenSaveShort": "Sichern",
+  "viewerScreenHearts": "Herzen",
+  "appLockLockedHint": "Gesperrt. Entsperre mit Gesicht, Fingerabdruck oder der PIN des Telefons.",
+  "accountSheetOn": "An",
+  "accountSheetOff": "Aus"
 }

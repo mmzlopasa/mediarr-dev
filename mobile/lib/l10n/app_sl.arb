@@ -1491,5 +1491,10 @@
   "appLockReasonOff": "Izklopite zaklepanje aplikacije",
   "appLockCancel": "Prekliči",
   "uploadScreenRecents": "Nedavno",
-  "uploadScreenChooseFolder": "Izberi mapo"
+  "uploadScreenChooseFolder": "Izberi mapo",
+  "viewerScreenSaveShort": "Shrani",
+  "viewerScreenHearts": "Srčki",
+  "appLockLockedHint": "Zaklenjeno. Odkleni z obrazom, prstnim odtisom ali kodo PIN telefona.",
+  "accountSheetOn": "Vklopljeno",
+  "accountSheetOff": "Izklopljeno"
 }

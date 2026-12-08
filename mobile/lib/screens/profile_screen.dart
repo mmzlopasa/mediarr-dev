@@ -36,11 +36,17 @@ class PersonAvatar extends StatelessWidget {
     required this.session,
     required this.user,
     this.size = 42,
+    this.color,
+    this.ink,
   });
 
   final Session session;
   final User user;
   final double size;
+
+  /// The fill and the letters when there is no picture: the accent of the screen, as a rule.
+  final Color? color;
+  final Color? ink;
 
   @override
   Widget build(BuildContext context) {
@@ -49,11 +55,15 @@ class PersonAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: Palette.fill),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color ?? Palette.fill,
+      ),
       child: Text(
         initialsOf(user.name),
         style: TextStyle(
-          color: Palette.onFill,
+          fontFamily: 'Inter Tight',
+          color: ink ?? Palette.onFill,
           fontWeight: FontWeight.w600,
           fontSize: size * 0.32,
         ),
