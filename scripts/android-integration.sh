@@ -24,7 +24,15 @@ grep -iE 'mediarr|backup|AndroidRuntime|WM-' /tmp/emulator.log | tail -60
 # The tests run a debug build; people install the release one. It must at least start.
 echo '--- the release build starts ---'
 adb uninstall app.mediarr.mediarr >/dev/null 2>&1
-flutter build apk --release --suppress-analytics >/tmp/release-build.log 2>&1 || { tail -30 /tmp/release-build.log; exit 1; }
+# The debug build's Gradle daemon still holds memory beside the emulator; a stuck build fails
+# within a quarter of an hour and shows where it stopped, instead of using up the whole job.
+(cd android && ./gradlew --stop >/dev/null 2>&1)
+timeout 15m flutter build apk --release --suppress-analytics >/tmp/release-build.log 2>&1 || {
+	echo "the release build failed or took over 15 minutes (status $?)"
+	free -m
+	tail -40 /tmp/release-build.log
+	exit 1
+}
 # Built unsigned, as the server signs it; a key made here for the run is enough to install it.
 keytool -genkeypair -keystore /tmp/ci.jks -storepass android -keypass android -alias ci -dname CN=ci \
 	-keyalg RSA -keysize 2048 -validity 1 >/dev/null 2>&1 || exit 1
