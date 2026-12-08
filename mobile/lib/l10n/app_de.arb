@@ -541,7 +541,7 @@
   "accountSheetBackupDevices": "Sicherungsgeräte",
   "accountSheetImport": "Import",
   "accountSheetAdministration": "Verwaltung",
-  "accountSheetBackup": "Sicherung",
+  "accountSheetBackup": "Server-Sicherung",
   "accountSheetAllBackupDevices": "Alle Sicherungsgeräte",
   "accountSheetStorageTemplate": "Speichervorlage",
   "accountSheetSettings": "Einstellungen",

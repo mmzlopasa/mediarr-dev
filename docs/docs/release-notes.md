@@ -8,6 +8,9 @@ The server and the web come as one version, such as `v0.2.40`. The apps have ver
 
 ## Apps
 
+### app-v0.10.10
+- In the account, the server's backups are now called Server backup, so they are not mistaken for this phone's Backup.
+
 ### app-v0.10.9
 - A new look for the app: dark by default, colours taken from the photo you are looking at, large rounded photo cards, a floating tab bar with its own upload button, and serif titles. Light stays a choice under Appearance.
 - The photo view shows the photo on a soft backdrop, a strip of nearby photos, and Share, Favourite, Save, Edit and Delete one tap away.

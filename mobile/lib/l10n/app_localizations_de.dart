@@ -1910,7 +1910,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get accountSheetAdministration => 'Verwaltung';
 
   @override
-  String get accountSheetBackup => 'Sicherung';
+  String get accountSheetBackup => 'Server-Sicherung';
 
   @override
   String get accountSheetAllBackupDevices => 'Alle Sicherungsgeräte';

@@ -1882,7 +1882,7 @@ class AppLocalizationsHr extends AppLocalizations {
   String get accountSheetAdministration => 'Administracija';
 
   @override
-  String get accountSheetBackup => 'Backup';
+  String get accountSheetBackup => 'Backup poslužitelja';
 
   @override
   String get accountSheetAllBackupDevices => 'Svi uređaji za backup';

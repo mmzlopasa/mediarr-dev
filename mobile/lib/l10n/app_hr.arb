@@ -541,7 +541,7 @@
   "accountSheetBackupDevices": "Uređaji za backup",
   "accountSheetImport": "Uvoz",
   "accountSheetAdministration": "Administracija",
-  "accountSheetBackup": "Backup",
+  "accountSheetBackup": "Backup poslužitelja",
   "accountSheetAllBackupDevices": "Svi uređaji za backup",
   "accountSheetStorageTemplate": "Predložak pohrane",
   "accountSheetSettings": "Postavke",

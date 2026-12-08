@@ -1881,7 +1881,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountSheetAdministration => 'Administration';
 
   @override
-  String get accountSheetBackup => 'Backup';
+  String get accountSheetBackup => 'Server backup';
 
   @override
   String get accountSheetAllBackupDevices => 'All backup devices';

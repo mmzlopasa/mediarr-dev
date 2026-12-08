@@ -541,7 +541,7 @@
   "accountSheetBackupDevices": "Naprave za varnostno kopiranje",
   "accountSheetImport": "Uvoz",
   "accountSheetAdministration": "Skrbništvo",
-  "accountSheetBackup": "Varnostna kopija",
+  "accountSheetBackup": "Varnostna kopija strežnika",
   "accountSheetAllBackupDevices": "Vse naprave za varnostno kopiranje",
   "accountSheetStorageTemplate": "Predloga shranjevanja",
   "accountSheetSettings": "Nastavitve",

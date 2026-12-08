@@ -66,6 +66,31 @@ Future<void> waitFor(
   throw TimeoutException('Never appeared: $finder');
 }
 
+/// Opens a row of the account sheet the way a person would: after the sheet has slid up, and
+/// scrolling down to it on a small screen, where the lower rows are not built yet. The last match
+/// is the row when a group heading carries the same word.
+Future<void> openFromAccount(WidgetTester tester, String label) async {
+  await tester.tap(find.byTooltip('Account').first);
+  await waitFor(tester, find.text('This phone'));
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  final sheet = find
+      .descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  for (var i = 0; i < 30 && find.text(label).evaluate().isEmpty; i++) {
+    await tester.drag(sheet, const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  final row = find.text(label).last;
+  await tester.ensureVisible(row);
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(row);
+}
+
 Future<void> signIn(WidgetTester tester, String server, String pass) async {
   await waitFor(tester, find.text('Sign in'));
   await tester.enterText(
@@ -343,11 +368,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Storage template'));
-    await tester.ensureVisible(find.text('Storage template'));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Storage template'));
+    await openFromAccount(tester, 'Storage template');
     await waitFor(tester, find.widgetWithText(TextField, 'Template'));
     await tester.enterText(
       find.widgetWithText(TextField, 'Template'),
@@ -369,11 +390,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Settings'));
-    await tester.ensureVisible(find.text('Settings'));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Settings'));
+    await openFromAccount(tester, 'Settings');
     await waitFor(tester, find.text('Language'));
     await tester.ensureVisible(find.text('Language'));
     await tester.pump(const Duration(milliseconds: 300));
@@ -400,11 +417,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Settings'));
-    await tester.ensureVisible(find.text('Settings'));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Settings'));
+    await openFromAccount(tester, 'Settings');
     await waitFor(tester, find.text('Asset viewer'));
     await tester.scrollUntilVisible(
       find.text('Home screen widget'),
@@ -579,11 +592,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Administration'));
-    await tester.ensureVisible(find.text('Administration'));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Administration'));
+    await openFromAccount(tester, 'Administration');
     await waitFor(tester, find.text('Server settings'));
     await tester.tap(find.text('Server settings'));
     await waitFor(tester, find.byKey(const ValueKey('setting-trashDays')));
@@ -644,10 +653,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Import'));
-    await tester.ensureVisible(find.text('Import'));
-    await tester.tap(find.text('Import'));
+    await openFromAccount(tester, 'Import');
     await waitFor(tester, find.textContaining('Google Takeout'));
     expect(find.textContaining('10 / 40'), findsOneWidget);
     expect(find.text('Stop'), findsOneWidget);
@@ -661,10 +667,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Export my library'));
-    await tester.ensureVisible(find.text('Export my library'));
-    await tester.tap(find.text('Export my library'));
+    await openFromAccount(tester, 'Export my library');
     await waitFor(tester, find.text('Nothing has been exported yet.'));
     // The account sheet behind says the same, so the button is the last one.
     await tester.tap(
@@ -694,10 +697,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Backup'));
-    await tester.ensureVisible(find.text('Backup'));
-    await tester.tap(find.text('Backup'));
+    await openFromAccount(tester, 'Server backup');
     await waitFor(tester, find.text('Scheduled backup'));
     // The screen's own list: a text field with several lines is a Scrollable too.
     for (final name in ['Mum and dad', 'Ana', 'v0.2.19 → v0.2.20']) {
@@ -716,10 +716,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Profile'));
-    await tester.ensureVisible(find.text('Profile'));
-    await tester.tap(find.text('Profile'));
+    await openFromAccount(tester, 'Profile');
     await waitFor(tester, find.text('Add a picture'));
     // The name goes straight into the field: an emulator's keyboard can take back what was typed
     // as it closes, which is the keyboard's doing, not the app's.
@@ -893,11 +890,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Backup devices'));
-    await tester.ensureVisible(find.text('Backup devices'));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Backup devices'));
+    await openFromAccount(tester, 'Backup devices');
     await waitFor(tester, find.text('Old phone'));
     expect(find.text('Quiet'), findsOneWidget);
     expect(
@@ -929,12 +922,7 @@ void main() {
     await waitFor(tester, find.byType(AssetPicture));
     expect(find.byTooltip('Add'), findsWidgets);
 
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Settings'));
-    // The account sheet has grown, so on a small screen Settings is below its fold.
-    await tester.ensureVisible(find.text('Settings'));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Settings'));
+    await openFromAccount(tester, 'Settings');
     await waitFor(tester, find.text('Asset viewer'));
     await tester.scrollUntilVisible(
       find.text('Advanced'),
@@ -974,11 +962,7 @@ void main() {
     );
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
-    await tester.tap(find.byTooltip('Account').first);
-    await waitFor(tester, find.text('Settings'));
-    await tester.ensureVisible(find.text('Settings'));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('Settings'));
+    await openFromAccount(tester, 'Settings');
     await waitFor(tester, find.text('Asset viewer'));
     await tester.scrollUntilVisible(
       find.text('App lock'),

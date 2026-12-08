@@ -3355,7 +3355,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountSheetBackup.
   ///
   /// In en, this message translates to:
-  /// **'Backup'**
+  /// **'Server backup'**
   String get accountSheetBackup;
 
   /// No description provided for @accountSheetAllBackupDevices.

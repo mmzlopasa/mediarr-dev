@@ -1098,7 +1098,7 @@
   "accountSheetBackupDevices": "Backup devices",
   "accountSheetImport": "Import",
   "accountSheetAdministration": "Administration",
-  "accountSheetBackup": "Backup",
+  "accountSheetBackup": "Server backup",
   "accountSheetAllBackupDevices": "All backup devices",
   "accountSheetStorageTemplate": "Storage template",
   "accountSheetSettings": "Settings",

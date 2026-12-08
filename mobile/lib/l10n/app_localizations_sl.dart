@@ -1903,7 +1903,7 @@ class AppLocalizationsSl extends AppLocalizations {
   String get accountSheetAdministration => 'Skrbništvo';
 
   @override
-  String get accountSheetBackup => 'Varnostna kopija';
+  String get accountSheetBackup => 'Varnostna kopija strežnika';
 
   @override
   String get accountSheetAllBackupDevices =>
