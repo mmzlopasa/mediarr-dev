@@ -41,13 +41,16 @@ signer="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
 	--ks-key-alias ci --out /tmp/release-signed.apk build/app/outputs/flutter-apk/app-release.apk || exit 1
 adb install -r /tmp/release-signed.apk || exit 1
 adb logcat -c
-adb shell monkey -p app.mediarr.mediarr -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+# Everything from here on is kept, so a crash that takes the emulator down still shows why.
+adb logcat >/tmp/release-live.log 2>&1 &
+timeout 30 adb shell monkey -p app.mediarr.mediarr -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 15
-if adb shell pidof app.mediarr.mediarr >/dev/null; then
+if timeout 30 adb shell pidof app.mediarr.mediarr >/dev/null; then
 	echo 'the release build is running'
 else
 	echo 'THE RELEASE BUILD STOPPED ON START:'
-	adb logcat -d >/tmp/release-start.log
+	timeout 60 adb logcat -d >/tmp/release-start.log 2>&1 || cp /tmp/release-live.log /tmp/release-start.log
+	echo "--- the emulator: $(timeout 10 adb get-state 2>&1) ---"
 	echo '--- errors ---'
 	grep -E ' [EF] ' /tmp/release-start.log | grep -vE 'audit|BtGatt|Dck |ActivityManager: sync' | tail -120
 	echo '--- the app and the crash ---'
