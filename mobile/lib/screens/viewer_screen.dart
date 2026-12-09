@@ -69,8 +69,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   /// A 360° panorama opens as one; the button shows it flat.
   bool _flat = false;
 
-  /// A photo opens alone on black, as in a gallery, ready to zoom and swipe. One tap brings the bars,
-  /// the panel and the status bar; the next hides them again.
+  /// A photo opens alone on black, as in a gallery, ready to zoom and swipe. A long press brings the
+  /// bars, the panel and the status bar; the next hides them again.
   bool _chrome = false;
 
   @override
@@ -206,7 +206,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     );
   }
 
-  /// The edges turn the page when the setting asks for it; anywhere else shows or hides the bars.
+  /// The edges turn the page when the setting asks for it; a tap elsewhere leaves the photo alone.
   void _tap(TapUpDetails details, {required bool navigate}) {
     final width = MediaQuery.sizeOf(context).width;
     final x = details.globalPosition.dx;
@@ -215,9 +215,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       _pages.previousPage(duration: turn, curve: Curves.easeOut);
     } else if (navigate && x > width * 3 / 4) {
       _pages.nextPage(duration: turn, curve: Curves.easeOut);
-    } else {
-      _toggleChrome();
     }
+  }
+
+  /// A long press shows or hides the bars, so a stray tap never covers the photo.
+  void _press() {
+    HapticFeedback.selectionClick();
+    _toggleChrome();
   }
 
   /// Details of the photos looked at, read once each.
@@ -430,10 +434,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       enabled: !_zoomed && !turning,
       onDismiss: () => Navigator.of(context).maybePop(),
       child: GestureDetector(
-        onTapUp: turning
+        onTapUp: turning || !settings.tapToNavigate
             ? null
-            : (details) =>
-                  _tap(details, navigate: settings.tapToNavigate && !_zoomed),
+            : (details) => _tap(details, navigate: !_zoomed),
+        onLongPress: turning ? null : _press,
         child: PageView.builder(
           controller: _pages,
           physics: _zoomed || turning
@@ -490,8 +494,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   autoPlay: settings.autoPlay,
                   loop: settings.loopVideos,
                   forceOriginal: settings.forceOriginalVideo,
-                  onTap: _toggleChrome,
                   controls: _chrome,
+                  onZoom: (zoomed) {
+                    if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+                  },
                 ),
               );
             }
@@ -503,7 +509,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                     key: ValueKey('pano-${item.id}'),
                     url: session.fullPhotoUrl(item.id),
                     headers: session.headers,
-                    onTap: _toggleChrome,
+                    onLongPress: _press,
                   ),
                 ),
               );
@@ -1165,6 +1171,43 @@ class _PhotoPage extends StatefulWidget {
 }
 
 class _PhotoPageState extends State<_PhotoPage> {
+  @override
+  Widget build(BuildContext context) => _Zoomable(
+    onZoom: widget.onZoom,
+    child: SizedBox.expand(
+      child: PhotoFrame(
+        ratio: widget.ratio,
+        radius: widget.radius,
+        child: AssetPicture(
+          session: widget.session,
+          id: widget.id,
+          version: widget.version,
+          large: true,
+          full: widget.full,
+          fit: BoxFit.cover,
+          error: EmptyMessage(
+            icon: Icons.broken_image_outlined,
+            text: l.viewerScreenPhotoFailed,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Two fingers zoom, and a double tap zooms in where it lands or back out: the same on a photo and
+/// on a video.
+class _Zoomable extends StatefulWidget {
+  const _Zoomable({required this.onZoom, required this.child});
+
+  final ValueChanged<bool> onZoom;
+  final Widget child;
+
+  @override
+  State<_Zoomable> createState() => _ZoomableState();
+}
+
+class _ZoomableState extends State<_Zoomable> {
   final _transform = TransformationController();
   Offset _tap = Offset.zero;
 
@@ -1202,24 +1245,7 @@ class _PhotoPageState extends State<_PhotoPage> {
       maxScale: 6,
       onInteractionEnd: (_) =>
           widget.onZoom(_transform.value.getMaxScaleOnAxis() > 1.01),
-      child: SizedBox.expand(
-        child: PhotoFrame(
-          ratio: widget.ratio,
-          radius: widget.radius,
-          child: AssetPicture(
-            session: widget.session,
-            id: widget.id,
-            version: widget.version,
-            large: true,
-            full: widget.full,
-            fit: BoxFit.cover,
-            error: EmptyMessage(
-              icon: Icons.broken_image_outlined,
-              text: l.viewerScreenPhotoFailed,
-            ),
-          ),
-        ),
-      ),
+      child: widget.child,
     ),
   );
 }
@@ -1235,7 +1261,7 @@ class _VideoPage extends StatefulWidget {
     this.autoPlay = false,
     this.loop = false,
     this.forceOriginal = false,
-    this.onTap,
+    required this.onZoom,
     this.controls = false,
   });
 
@@ -1248,8 +1274,8 @@ class _VideoPage extends StatefulWidget {
   final bool loop;
   final bool forceOriginal;
 
-  /// A tap on a playing video shows or hides the viewer's bars, as on a photo.
-  final VoidCallback? onTap;
+  /// Whether the video is zoomed in, so that swiping pans it instead of turning the page.
+  final ValueChanged<bool> onZoom;
 
   /// Whether the viewer's bars are shown: the play button shows with them, or while paused.
   final bool controls;
@@ -1393,17 +1419,22 @@ class _VideoPageState extends State<_VideoPage> {
     }
     final playing = controller.value.isPlaying;
     return GestureDetector(
-      onTap: widget.onTap ?? _start,
+      onTap: _start,
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
-          Center(
-            child: AspectRatio(
-              aspectRatio: controller.value.aspectRatio,
-              child: VideoPlayer(controller),
+          _Zoomable(
+            onZoom: widget.onZoom,
+            child: SizedBox.expand(
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: controller.value.aspectRatio,
+                  child: VideoPlayer(controller),
+                ),
+              ),
             ),
           ),
-          if (widget.onTap != null && (widget.controls || !playing))
+          if (widget.controls || !playing)
             Center(
               child: IconButton(
                 iconSize: 64,

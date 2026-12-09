@@ -51,15 +51,15 @@ class PanoramaView extends StatefulWidget {
     super.key,
     required this.url,
     required this.headers,
-    this.onTap,
+    this.onLongPress,
   });
 
   final String url;
   final Map<String, String> headers;
 
-  /// A tap that is not a turn: the viewer shows or hides its bars with it. Turning the view takes
-  /// every touch here, so without this a tap would never reach the viewer.
-  final VoidCallback? onTap;
+  /// A long press that is not a turn: the viewer shows or hides its bars with it. Turning the view
+  /// takes every touch here, so without this the press would never reach the viewer.
+  final VoidCallback? onLongPress;
 
   @override
   State<PanoramaView> createState() => _PanoramaViewState();
@@ -140,7 +140,7 @@ class _PanoramaViewState extends State<PanoramaView> {
       image: true,
       child: LayoutBuilder(
         builder: (context, box) => GestureDetector(
-          onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
           onScaleStart: (_) => _startFov = _look.fov,
           onScaleUpdate: (details) => setState(() {
             _look = details.pointerCount > 1

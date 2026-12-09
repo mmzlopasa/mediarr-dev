@@ -8,6 +8,10 @@ The server and the web come as one version, such as `v0.2.40`. The apps have ver
 
 ## Apps
 
+### app-v0.10.15
+- The bars and the panel over a photo or video open with a long press, not a tap, so a stray tap never covers the photo. A tap on a video plays or pauses it.
+- A video zooms like a photo: with two fingers, or a double tap where it should go in.
+
 ### app-v0.10.14
 - On a video and on a 360° photo, a tap also shows or hides the bars. A video plays and pauses with the large button in the middle, shown with the bars or while it is paused.
 

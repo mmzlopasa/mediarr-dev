@@ -91,12 +91,11 @@ Future<void> openFromAccount(WidgetTester tester, String label) async {
   await tester.tap(row);
 }
 
-/// A photo opens full screen, as in a gallery; one tap on it brings the bars, as a person does.
+/// A photo opens full screen, as in a gallery; a long press on it brings the bars, as a person does.
 Future<void> showViewerBars(WidgetTester tester, [Finder? ready]) async {
   await waitFor(tester, ready ?? find.byTooltip('Details'));
   await tester.pump(const Duration(milliseconds: 400));
-  // A single tap waits to be sure it is not the first of two, which zoom.
-  await tester.tapAt(tester.getCenter(find.byType(Scaffold).last));
+  await tester.longPressAt(tester.getCenter(find.byType(Scaffold).last));
   await tester.pump(const Duration(milliseconds: 600));
 }
 
@@ -748,7 +747,7 @@ void main() {
   });
 
   testWidgets(
-    'a photo opens full screen, and a tap brings the bars and the next hides them',
+    'a photo opens full screen; a tap leaves it, a long press brings the bars and the next hides them',
     (tester) async {
       await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
       await signIn(tester, server.address, password);
@@ -769,11 +768,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(barOpacity(), 0);
       final middle = tester.getCenter(find.byType(Scaffold).last);
-      // A single tap waits to be sure it is not the first of two, which zoom.
+      // A tap is not enough: a stray one must never cover the photo.
       await tester.tapAt(middle);
       await tester.pump(const Duration(milliseconds: 600));
+      expect(barOpacity(), 0);
+      await tester.longPressAt(middle);
+      await tester.pump(const Duration(milliseconds: 600));
       expect(barOpacity(), 1);
-      await tester.tapAt(middle);
+      await tester.longPressAt(middle);
       await tester.pump(const Duration(milliseconds: 600));
       expect(barOpacity(), 0);
       await tester.pageBack();
