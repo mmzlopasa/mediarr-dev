@@ -8,6 +8,9 @@ The server and the web come as one version, such as `v0.2.40`. The apps have ver
 
 ## Apps
 
+### app-v0.10.14
+- On a video and on a 360° photo, a tap also shows or hides the bars. A video plays and pauses with the large button in the middle, shown with the bars or while it is paused.
+
 ### app-v0.10.13
 - A photo or video opens full screen, as in a gallery, ready to zoom and swipe. One tap brings the bars and the panel with Share, Favourite, Save, Edit and Delete; the next tap hides them.
 

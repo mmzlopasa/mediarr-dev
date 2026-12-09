@@ -47,10 +47,19 @@ class PanoramaLook {
 /// A 360° panorama, turned with a finger and zoomed with two. Drawn by a small shader, so it needs
 /// no 3D library.
 class PanoramaView extends StatefulWidget {
-  const PanoramaView({super.key, required this.url, required this.headers});
+  const PanoramaView({
+    super.key,
+    required this.url,
+    required this.headers,
+    this.onTap,
+  });
 
   final String url;
   final Map<String, String> headers;
+
+  /// A tap that is not a turn: the viewer shows or hides its bars with it. Turning the view takes
+  /// every touch here, so without this a tap would never reach the viewer.
+  final VoidCallback? onTap;
 
   @override
   State<PanoramaView> createState() => _PanoramaViewState();
@@ -131,6 +140,7 @@ class _PanoramaViewState extends State<PanoramaView> {
       image: true,
       child: LayoutBuilder(
         builder: (context, box) => GestureDetector(
+          onTap: widget.onTap,
           onScaleStart: (_) => _startFov = _look.fov,
           onScaleUpdate: (details) => setState(() {
             _look = details.pointerCount > 1

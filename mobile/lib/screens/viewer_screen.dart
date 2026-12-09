@@ -490,6 +490,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   autoPlay: settings.autoPlay,
                   loop: settings.loopVideos,
                   forceOriginal: settings.forceOriginalVideo,
+                  onTap: _toggleChrome,
+                  controls: _chrome,
                 ),
               );
             }
@@ -501,6 +503,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                     key: ValueKey('pano-${item.id}'),
                     url: session.fullPhotoUrl(item.id),
                     headers: session.headers,
+                    onTap: _toggleChrome,
                   ),
                 ),
               );
@@ -1232,6 +1235,8 @@ class _VideoPage extends StatefulWidget {
     this.autoPlay = false,
     this.loop = false,
     this.forceOriginal = false,
+    this.onTap,
+    this.controls = false,
   });
 
   final Session session;
@@ -1242,6 +1247,12 @@ class _VideoPage extends StatefulWidget {
   final bool autoPlay;
   final bool loop;
   final bool forceOriginal;
+
+  /// A tap on a playing video shows or hides the viewer's bars, as on a photo.
+  final VoidCallback? onTap;
+
+  /// Whether the viewer's bars are shown: the play button shows with them, or while paused.
+  final bool controls;
 
   @override
   State<_VideoPage> createState() => _VideoPageState();
@@ -1380,8 +1391,9 @@ class _VideoPageState extends State<_VideoPage> {
         ),
       );
     }
+    final playing = controller.value.isPlaying;
     return GestureDetector(
-      onTap: _start,
+      onTap: widget.onTap ?? _start,
       child: Stack(
         alignment: Alignment.bottomCenter,
         children: [
@@ -1391,6 +1403,19 @@ class _VideoPageState extends State<_VideoPage> {
               child: VideoPlayer(controller),
             ),
           ),
+          if (widget.onTap != null && (widget.controls || !playing))
+            Center(
+              child: IconButton(
+                iconSize: 64,
+                color: Colors.white,
+                tooltip: playing
+                    ? l.slideshowScreenPause
+                    : l.slideshowScreenPlay,
+                style: IconButton.styleFrom(backgroundColor: Colors.black38),
+                icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                onPressed: _start,
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
             child: VideoProgressIndicator(
