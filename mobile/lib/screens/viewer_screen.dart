@@ -69,8 +69,15 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   /// A 360° panorama opens as one; the button shows it flat.
   bool _flat = false;
 
-  /// One tap hides the bars and the status bar, so the whole photo shows; the next brings them back.
-  bool _chrome = true;
+  /// A photo opens alone on black, as in a gallery, ready to zoom and swipe. One tap brings the bars,
+  /// the panel and the status bar; the next hides them again.
+  bool _chrome = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
 
   void _toggleChrome() {
     setState(() => _chrome = !_chrome);

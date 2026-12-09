@@ -91,6 +91,15 @@ Future<void> openFromAccount(WidgetTester tester, String label) async {
   await tester.tap(row);
 }
 
+/// A photo opens full screen, as in a gallery; one tap on it brings the bars, as a person does.
+Future<void> showViewerBars(WidgetTester tester, [Finder? ready]) async {
+  await waitFor(tester, ready ?? find.byTooltip('Details'));
+  await tester.pump(const Duration(milliseconds: 400));
+  // A single tap waits to be sure it is not the first of two, which zoom.
+  await tester.tapAt(tester.getCenter(find.byType(Scaffold).last));
+  await tester.pump(const Duration(milliseconds: 600));
+}
+
 Future<void> signIn(WidgetTester tester, String server, String pass) async {
   await waitFor(tester, find.text('Sign in'));
   await tester.enterText(
@@ -155,7 +164,7 @@ void main() {
 
       // The photo opens in the viewer, with its details.
       await tester.tap(find.byType(AssetPicture).first, warnIfMissed: false);
-      await waitFor(tester, find.byTooltip('Details'));
+      await showViewerBars(tester);
       // The panel under the photo holds what is done most, with short labels.
       expect(find.byTooltip('Save to this phone'), findsOneWidget);
       expect(find.text('Save'), findsOneWidget);
@@ -285,7 +294,7 @@ void main() {
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
     await tester.tap(find.byType(AssetPicture).first);
-    await waitFor(tester, find.byTooltip('Details'));
+    await showViewerBars(tester);
     await tester.tap(find.byTooltip('Details'));
     await waitFor(tester, find.text('Ana'));
     expect(find.byTooltip('Who this is'), findsOneWidget);
@@ -341,7 +350,7 @@ void main() {
     // It is a 360° panorama: marked on its tile, and turning in the viewer.
     expect(find.text('360°'), findsOneWidget);
     await tester.tap(find.byType(AssetPicture).first);
-    await waitFor(tester, find.byType(PanoramaView));
+    await showViewerBars(tester, find.byType(PanoramaView));
     await tester.tap(find.byTooltip('Flat view'));
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(PanoramaView), findsNothing);
@@ -739,7 +748,7 @@ void main() {
   });
 
   testWidgets(
-    'a tap on the photo hides the bars and the next one brings them back',
+    'a photo opens full screen, and a tap brings the bars and the next hides them',
     (tester) async {
       await tester.pumpWidget(const ProviderScope(child: MediarrApp()));
       await signIn(tester, server.address, password);
@@ -756,15 +765,17 @@ void main() {
                 .first,
           )
           .opacity;
-      expect(barOpacity(), 1);
+      // Full screen at first, as in a gallery.
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(barOpacity(), 0);
       final middle = tester.getCenter(find.byType(Scaffold).last);
       // A single tap waits to be sure it is not the first of two, which zoom.
       await tester.tapAt(middle);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(barOpacity(), 0);
+      expect(barOpacity(), 1);
       await tester.tapAt(middle);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(barOpacity(), 1);
+      expect(barOpacity(), 0);
       await tester.pageBack();
       await tester.pump(const Duration(seconds: 1));
     },
@@ -777,7 +788,7 @@ void main() {
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
     await tester.tap(find.byType(AssetPicture).first);
-    await waitFor(tester, find.byTooltip('Share'));
+    await showViewerBars(tester);
     // Saving has a place of its own: a button, or on a narrow screen a line in More.
     if (find.byTooltip('Save to this phone').evaluate().isEmpty) {
       await tester.tap(find.byTooltip('More actions').last);
@@ -814,7 +825,7 @@ void main() {
     await signIn(tester, server.address, password);
     await waitFor(tester, find.byType(AssetPicture));
     await tester.tap(find.byType(AssetPicture).first, warnIfMissed: false);
-    await waitFor(tester, find.byTooltip('Details'));
+    await showViewerBars(tester);
     // On a narrow phone the button is in the menu of the rest.
     if (find.byTooltip('Play on TV').evaluate().isEmpty) {
       await tester.tap(find.byTooltip('More actions').last);
@@ -945,7 +956,7 @@ void main() {
     await tester.tap(find.text('Media').last);
     await waitFor(tester, find.byType(AssetPicture));
     await tester.tap(find.byType(AssetPicture).first, warnIfMissed: false);
-    await waitFor(tester, find.byTooltip('Details'));
+    await showViewerBars(tester);
     expect(find.byTooltip('Delete'), findsNothing);
 
     await const FlutterSecureStorage().delete(key: 'app_settings');

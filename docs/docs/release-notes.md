@@ -8,6 +8,9 @@ The server and the web come as one version, such as `v0.2.40`. The apps have ver
 
 ## Apps
 
+### app-v0.10.13
+- A photo or video opens full screen, as in a gallery, ready to zoom and swipe. One tap brings the bars and the panel with Share, Favourite, Save, Edit and Delete; the next tap hides them.
+
 ### app-v0.10.12
 - Android: the soft colours behind the screens are now a picture instead of being drawn live; on some graphics, the app could not start.
 
