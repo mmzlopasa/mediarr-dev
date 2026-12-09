@@ -211,7 +211,9 @@ class _Wash extends StatelessWidget {
 }
 
 /// The ground of screens no photo leads: soft glows of the logo's colours on near black, or a pale
-/// wash of them in the light theme.
+/// wash of them in the light theme. The glows are a picture made once by
+/// `tool/scene/backdrop_test.dart` from [paintSceneGlows]: drawn live, full-screen radial gradients
+/// took down the software graphics of an Android emulator as the app started.
 class QuietBackdrop extends StatelessWidget {
   const QuietBackdrop({super.key, required this.light});
 
@@ -219,61 +221,52 @@ class QuietBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(
-      painter: _GlowPainter(light: light),
-      child: const SizedBox.expand(),
+    child: ColoredBox(
+      color: light ? sceneGroundLight : const Color(0xFF0D0B0C),
+      child: Image.asset(
+        light ? 'assets/scene/quiet-light.png' : 'assets/scene/quiet-dark.png',
+        fit: BoxFit.fill,
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+        excludeFromSemantics: true,
+        width: double.infinity,
+        height: double.infinity,
+      ),
     ),
   );
 }
 
-class _GlowPainter extends CustomPainter {
-  const _GlowPainter({required this.light});
+// Centre, radii (as parts of the screen) and colour of each glow, as approved.
+const _glows = [
+  (Offset(0.18, 0.08), Size(0.6, 0.34), Color(0x33FFC83D)),
+  (Offset(0.88, 0.14), Size(0.5, 0.3), Color(0x24FF7EB6)),
+  (Offset(0.5, 0.46), Size(0.7, 0.4), Color(0x293A55C9)),
+  (Offset(0.3, 0.92), Size(0.6, 0.4), Color(0x142EC4A6)),
+];
 
-  final bool light;
-
-  // Centre, radii (as parts of the screen) and colour of each glow, as approved.
-  static const _glows = [
-    (Offset(0.18, 0.08), Size(0.6, 0.34), Color(0x33FFC83D)),
-    (Offset(0.88, 0.14), Size(0.5, 0.3), Color(0x24FF7EB6)),
-    (Offset(0.5, 0.46), Size(0.7, 0.4), Color(0x293A55C9)),
-    (Offset(0.3, 0.92), Size(0.6, 0.4), Color(0x142EC4A6)),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
+/// Paints the quiet backdrop's glows; only the tool that makes its pictures calls this.
+void paintSceneGlows(Canvas canvas, Size size, {required bool light}) {
+  canvas.drawRect(
+    Offset.zero & size,
+    Paint()..color = light ? sceneGroundLight : const Color(0xFF0D0B0C),
+  );
+  for (final (centre, radii, color) in _glows) {
+    final tint = light ? color.withValues(alpha: color.a * 0.7) : color;
+    canvas.save();
+    canvas.translate(centre.dx * size.width, centre.dy * size.height);
+    canvas.scale(radii.width * size.width, radii.height * size.height);
+    // A square, not a circle: the gradient is clear well inside it, and a circle of radius 1
+    // is drawn with too few sides once scaled up.
     canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = light ? sceneGroundLight : const Color(0xFF0D0B0C),
+      Rect.fromCircle(center: Offset.zero, radius: 1),
+      Paint()
+        ..shader = RadialGradient(
+          colors: [tint, tint.withValues(alpha: 0)],
+          stops: const [0, 0.7],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: 1)),
     );
-    // Each glow is drawn in screen units, over its own box. A unit circle scaled up a thousand
-    // times took down the software graphics of an Android emulator, so no large scale is used.
-    for (final (centre, radii, color) in _glows) {
-      final tint = light ? color.withValues(alpha: color.a * 0.7) : color;
-      final c = Offset(centre.dx * size.width, centre.dy * size.height);
-      final rx = radii.width * size.width;
-      final ry = radii.height * size.height;
-      // Round with radius rx, then pressed to ry in height around its centre.
-      final squash = Matrix4.identity()
-        ..translateByDouble(c.dx, c.dy, 0, 1)
-        ..scaleByDouble(1, ry / rx, 1, 1)
-        ..translateByDouble(-c.dx, -c.dy, 0, 1);
-      canvas.drawRect(
-        Rect.fromCenter(center: c, width: rx * 2, height: ry * 2),
-        Paint()
-          ..shader = ui.Gradient.radial(
-            c,
-            rx,
-            [tint, tint.withValues(alpha: 0)],
-            const [0, 0.7],
-            TileMode.clamp,
-            squash.storage,
-          ),
-      );
-    }
+    canvas.restore();
   }
-
-  @override
-  bool shouldRepaint(_GlowPainter old) => old.light != light;
 }
 
 /// Whether live blur is affordable: it is not when the phone asks for more contrast, or when frames
