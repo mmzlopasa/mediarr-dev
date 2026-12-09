@@ -46,6 +46,7 @@ flock -n 9 || exit 0
 github() {
 	printf 'header = "Authorization: Bearer %s"\n' "$(cat "$TOKEN_FILE")" |
 		curl -K - -fsSL --proto '=https' --max-time "${2:-30}" --max-filesize "$MAX_BYTES" \
+			--connect-timeout 20 --speed-limit 20000 --speed-time 60 \
 			-H 'Accept: application/vnd.github+json' "$1"
 }
 
@@ -92,7 +93,8 @@ if [ ! -f "$KEY_DIR/release.jks" ]; then
 	echo "$(date -Is) created a new signing key in $KEY_DIR. Keep a copy of it safe."
 fi
 
-# A slow route to GitHub can need far more than five minutes for a build; the lock keeps it single.
+# A slow route to GitHub can need far more than five minutes for a build, but one that has stalled
+# for a minute stops, so the next run tries again instead of holding the lock.
 github "$url" 1800 >"$work/artifact.zip"
 check extract "$work/artifact.zip" mediarr-unsigned.apk "$work/mediarr-unsigned.apk" "$MAX_BYTES"
 # Never sign anything but this app.
