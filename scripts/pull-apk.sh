@@ -92,7 +92,8 @@ if [ ! -f "$KEY_DIR/release.jks" ]; then
 	echo "$(date -Is) created a new signing key in $KEY_DIR. Keep a copy of it safe."
 fi
 
-github "$url" 300 >"$work/artifact.zip"
+# A slow route to GitHub can need far more than five minutes for a build; the lock keeps it single.
+github "$url" 1800 >"$work/artifact.zip"
 check extract "$work/artifact.zip" mediarr-unsigned.apk "$work/mediarr-unsigned.apk" "$MAX_BYTES"
 # Never sign anything but this app.
 check apk "$work/mediarr-unsigned.apk" "$PACKAGE"

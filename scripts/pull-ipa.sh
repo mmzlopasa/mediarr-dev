@@ -56,7 +56,8 @@ url=$(check artifact "$ARTIFACT" <<<"$artifacts")
 
 work=$(mktemp -d "$DEST_DIR/.pull-XXXXXX")
 trap 'rm -rf "$work"' EXIT
-github "$url" 300 >"$work/artifact.zip"
+# A slow route to GitHub can need far more than five minutes for a build; the lock keeps it single.
+github "$url" 1800 >"$work/artifact.zip"
 check extract "$work/artifact.zip" Mediarr.ipa "$work/Mediarr.ipa" "$MAX_BYTES"
 # Never replace a working download with something that is not this app.
 build=$(check ipa "$work/Mediarr.ipa" "$BUNDLE_ID")
