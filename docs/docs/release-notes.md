@@ -8,6 +8,9 @@ The server and the web come as one version, such as `v0.2.40`. The apps have ver
 
 ## Apps
 
+### app-v0.10.11
+- Android: the soft colours behind the screens are drawn in a way every graphics driver handles; on some, the app could not start.
+
 ### app-v0.10.10
 - In the account, the server's backups are now called Server backup, so they are not mistaken for this phone's Backup.
 

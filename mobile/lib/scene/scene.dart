@@ -245,21 +245,30 @@ class _GlowPainter extends CustomPainter {
       Offset.zero & size,
       Paint()..color = light ? sceneGroundLight : const Color(0xFF0D0B0C),
     );
+    // Each glow is drawn in screen units, over its own box. A unit circle scaled up a thousand
+    // times took down the software graphics of an Android emulator, so no large scale is used.
     for (final (centre, radii, color) in _glows) {
       final tint = light ? color.withValues(alpha: color.a * 0.7) : color;
-      canvas.save();
-      canvas.translate(centre.dx * size.width, centre.dy * size.height);
-      canvas.scale(radii.width * size.width, radii.height * size.height);
-      canvas.drawCircle(
-        Offset.zero,
-        1,
+      final c = Offset(centre.dx * size.width, centre.dy * size.height);
+      final rx = radii.width * size.width;
+      final ry = radii.height * size.height;
+      // Round with radius rx, then pressed to ry in height around its centre.
+      final squash = Matrix4.identity()
+        ..translateByDouble(c.dx, c.dy, 0, 1)
+        ..scaleByDouble(1, ry / rx, 1, 1)
+        ..translateByDouble(-c.dx, -c.dy, 0, 1);
+      canvas.drawRect(
+        Rect.fromCenter(center: c, width: rx * 2, height: ry * 2),
         Paint()
-          ..shader = RadialGradient(
-            colors: [tint, tint.withValues(alpha: 0)],
-            stops: const [0, 0.7],
-          ).createShader(Rect.fromCircle(center: Offset.zero, radius: 1)),
+          ..shader = ui.Gradient.radial(
+            c,
+            rx,
+            [tint, tint.withValues(alpha: 0)],
+            const [0, 0.7],
+            TileMode.clamp,
+            squash.storage,
+          ),
       );
-      canvas.restore();
     }
   }
 
