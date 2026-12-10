@@ -8,6 +8,9 @@ The server and the web come as one version, such as `v0.2.40`. The apps have ver
 
 ## Apps
 
+### app-v0.10.16
+- While a video is zoomed in, its play button stays out of the way; it comes back once the video is zoomed out.
+
 ### app-v0.10.15
 - The bars and the panel over a photo or video open with a long press, not a tap, so a stray tap never covers the photo. A tap on a video plays or pauses it.
 - A video zooms like a photo: with two fingers, or a double tap where it should go in.

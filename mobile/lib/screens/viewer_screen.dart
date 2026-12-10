@@ -1287,6 +1287,9 @@ class _VideoPage extends StatefulWidget {
 class _VideoPageState extends State<_VideoPage> {
   VideoPlayerController? _controller;
   bool _starting = false;
+
+  /// While zoomed in, nothing covers the video: the play button waits until it is zoomed out.
+  bool _zoomed = false;
   bool _failed = false;
 
   @override
@@ -1424,7 +1427,10 @@ class _VideoPageState extends State<_VideoPage> {
         alignment: Alignment.bottomCenter,
         children: [
           _Zoomable(
-            onZoom: widget.onZoom,
+            onZoom: (zoomed) {
+              if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+              widget.onZoom(zoomed);
+            },
             child: SizedBox.expand(
               child: Center(
                 child: AspectRatio(
@@ -1434,7 +1440,7 @@ class _VideoPageState extends State<_VideoPage> {
               ),
             ),
           ),
-          if (widget.controls || !playing)
+          if (!_zoomed && (widget.controls || !playing))
             Center(
               child: IconButton(
                 iconSize: 64,
